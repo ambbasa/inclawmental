@@ -5,6 +5,19 @@ extends RefCounted
 ## Reuses all 13 verified 3D GLB models from res://assets/capsule_lod/ across 3 playable tiers.
 
 const CAPSULE_PHYSICS: Dictionary = {
+	"plush_box": {
+		"label": "적층 봉제 박스",
+		"mass": 0.52,
+		"friction": 0.86,
+		"bounce": 0.05,
+		"radius": 0.19,
+		"is_box": true,
+		"box_size": Vector3(0.34, 0.28, 0.34),
+		"magnetic": false,
+		"ring_loop": false,
+		"scrap_chance": 0.10,
+		"value_mult": 1.50,
+	},
 	"capsule_standard": {
 		"label": "표준 봉제 캡슐",
 		"mass": 0.45,

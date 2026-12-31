@@ -17,8 +17,9 @@ const TIERS: Dictionary = {
 		"accent": Color("#22d3ee"),
 		"low_voltage_chance": 0.12,
 		"shell_weights": {
-			"capsule_standard": 0.68,
-			"capsule_ring": 0.32,
+			"plush_box": 0.38,
+			"capsule_standard": 0.40,
+			"capsule_ring": 0.22,
 			"capsule_metal_hex": 0.0,
 			"capsule_tumbler": 0.0,
 		},
@@ -38,10 +39,11 @@ const TIERS: Dictionary = {
 		"accent": Color("#f59e0b"),
 		"low_voltage_chance": 0.18,
 		"shell_weights": {
-			"capsule_standard": 0.20,
-			"capsule_ring": 0.25,
-			"capsule_metal_hex": 0.40,
-			"capsule_tumbler": 0.15,
+			"plush_box": 0.28,
+			"capsule_standard": 0.12,
+			"capsule_ring": 0.15,
+			"capsule_metal_hex": 0.32,
+			"capsule_tumbler": 0.13,
 		},
 		"scrap_yield": 2,
 		"coil_yield": 0,
@@ -59,10 +61,11 @@ const TIERS: Dictionary = {
 		"accent": Color("#c084fc"),
 		"low_voltage_chance": 0.24,
 		"shell_weights": {
+			"plush_box": 0.20,
 			"capsule_standard": 0.05,
-			"capsule_ring": 0.15,
-			"capsule_metal_hex": 0.45,
-			"capsule_tumbler": 0.35,
+			"capsule_ring": 0.10,
+			"capsule_metal_hex": 0.38,
+			"capsule_tumbler": 0.27,
 		},
 		"scrap_yield": 5,
 		"coil_yield": 2,
@@ -82,7 +85,7 @@ static func pick_shell_key(tier_id: int, rng: RandomNumberGenerator) -> String:
 	var weights: Dictionary = t.get("shell_weights", {})
 	var roll: float = rng.randf()
 	var acc: float = 0.0
-	for k in ["capsule_standard", "capsule_ring", "capsule_metal_hex", "capsule_tumbler"]:
+	for k in ["plush_box", "capsule_standard", "capsule_ring", "capsule_metal_hex", "capsule_tumbler"]:
 		acc += float(weights.get(k, 0.0))
 		if roll <= acc:
 			return k

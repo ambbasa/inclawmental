@@ -161,6 +161,17 @@ func _build_bottom_bar() -> void:
 	)
 	hbox.add_child(btn_drop)
 
+	var btn_nudge := Button.new()
+	btn_nudge.text = "툭 치기 [E]"
+	btn_nudge.custom_minimum_size = Vector2(130, 44)
+	btn_nudge.pressed.connect(func():
+		if _claw_stage != null:
+			if IncrementalState.auto_claw_enabled:
+				IncrementalState.set_auto_claw_enabled(false)
+			_claw_stage.trigger_nudge_tap()
+	)
+	hbox.add_child(btn_nudge)
+
 	var btn_shake := Button.new()
 	btn_shake.text = "흔들기 [R]"
 	btn_shake.custom_minimum_size = Vector2(120, 44)
@@ -220,7 +231,7 @@ func _build_upgrade_modal() -> void:
 	var header := HBoxContainer.new()
 	root_v.add_child(header)
 	var h_lbl := Label.new()
-	h_lbl.text = "기계 개조 공방 (6대 부위 · 18노드)"
+	h_lbl.text = "기계 개조 공방 (6대 부위 · 21노드)"
 	h_lbl.add_theme_font_size_override("font_size", 20)
 	h_lbl.add_theme_color_override("font_color", Color("#67e8f9"))
 	h_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL

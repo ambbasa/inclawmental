@@ -46,6 +46,7 @@ var _voltage_led_mat: StandardMaterial3D
 var _voltage_is_low: bool = false
 var _voltage_ratio: float = 1.0
 var _voltage_blink_t: float = 0.0
+var _acrylic_body: StaticBody3D
 
 
 func _init(stage: StageBase) -> void:
@@ -94,6 +95,8 @@ func build_cabinet() -> void:
 	acrylic_pm.bounce = 0.05
 	acrylic_body.physics_material_override = acrylic_pm
 	_stage.add_child(acrylic_body)
+	_acrylic_body = acrylic_body
+	sync_chute_lip_height()
 
 	# Crisp smoked bronze-green edge transparent acrylic chute partition (Concept Art Zone 5!)
 	var acrylic_mat: Material
@@ -439,6 +442,11 @@ void fragment() {
 	var real_push := _stage.find_child("PushPrizeFlap", true, false) as Node3D
 	if real_push != null:
 		real_push.reparent(_push_flap_pivot, true)
+
+
+func sync_chute_lip_height() -> void:
+	if _acrylic_body != null and is_instance_valid(_acrylic_body):
+		_acrylic_body.position.y = -IncrementalState.get_chute_lip_drop_m()
 
 
 func apply_profile(profile: RenderProfile) -> void:

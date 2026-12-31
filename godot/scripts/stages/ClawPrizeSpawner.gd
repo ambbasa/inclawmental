@@ -43,6 +43,7 @@ func get_prize_counts() -> Dictionary:
 		"capsule_ring": 0,
 		"capsule_metal_hex": 0,
 		"capsule_tumbler": 0,
+		"plush_box": 0,
 	}
 	for entry in _capsules:
 		var pk := String(entry.get("phys_key", "capsule_standard"))
@@ -58,7 +59,7 @@ func build_multimeshes() -> void:
 	var prof := ProfileManager.profile
 	var rad_seg := prof.capsule_radial_segments if prof != null else 12
 	var rings := prof.capsule_rings if prof != null else 6
-	var max_n := prof.max_capsules if prof != null else 18
+	var max_n: int = maxi(36, (prof.max_capsules if prof != null else 18) + 16)
 
 	var bot_mesh := _build_hollow_hemisphere_mesh(1.0, rad_seg, rings)
 	var bot_mat := StandardMaterial3D.new()
@@ -205,50 +206,168 @@ func respawn_bin_capsules() -> void:
 	if pool.is_empty():
 		pool = ["hero_warrior"]
 
-	var planned_variants: Array[String] = []
+	var box_variants: Array[String] = []
+	var cap_variants: Array[String] = []
 	for _k in range(total):
-		planned_variants.append(CabinetTierData.pick_shell_key(tier_id, IncrementalState.rng))
-	var prio_map: Dictionary = {"capsule_metal_hex": 0, "capsule_tumbler": 1, "capsule_ring": 2, "capsule_standard": 3}
-	planned_variants.sort_custom(func(a: String, b: String) -> bool: return int(prio_map.get(a, 3)) < int(prio_map.get(b, 3)))
+		var sk: String = CabinetTierData.pick_shell_key(tier_id, IncrementalState.rng)
+		if sk == "plush_box":
+			box_variants.append(sk)
+		else:
+			cap_variants.append(sk)
+	# Guarantee at least 4 stackable boxes beside the chute + extra from stack_density upgrade
+	var extra_boxes: int = IncrementalState.get_extra_stack_count()
+	while box_variants.size() < 4:
+		box_variants.append("plush_box")
+	for _e in range(extra_boxes):
+		box_variants.append("plush_box")
 
+	var prio_map: Dictionary = {"capsule_metal_hex": 0, "capsule_tumbler": 1, "capsule_ring": 2, "capsule_standard": 3}
+	cap_variants.sort_custom(func(a: String, b: String) -> bool: return int(prio_map.get(a, 3)) < int(prio_map.get(b, 3)))
+
+	# 1) Spawn round capsules in the main bin area (avoiding the chute & box stack mound)
+	for i in range(cap_variants.size()):
+		var col: int = i % 4
+		var row: int = (i / 4) % 3
+		var tier_layer: int = i / 12
+		var sx: float = -0.68 + float(col) * 0.48 + randf_range(-0.04, 0.04)
+		var sz: float = -0.74 + float(row) * 0.42 + randf_range(-0.04, 0.04)
+		if sx < 0.24 and sz > 0.04:
+			sx = 0.56 + randf_range(-0.20, 0.34)
+			sz = -0.10 + randf_range(-0.26, 0.58)
+		var pos := Vector3(sx, 0.23 + float(tier_layer) * 0.36 + randf_range(0.0, 0.05), sz)
+		_spawn_single_prize(i, cap_variants[i], pos, mass_scale, pool, native_pool)
+
+	# 2) Spawn stackable plush_box prizes in a 3-4 layer teetering pyramid right beside the chute lip!
+	var stack_slots: Array[Vector3] = _build_chute_pyramid_slots(box_variants.size())
+	for b_i in range(box_variants.size()):
+		_spawn_single_prize(cap_variants.size() + b_i, "plush_box", stack_slots[b_i], mass_scale, pool, native_pool)
+
+
+func _build_chute_pyramid_slots(count: int) -> Array[Vector3]:
+	var slots: Array[Vector3] = []
+	# Base layer (y=0.26): 6 boxes forming a tight deck right beside acrylic chute wall (x=-0.44)
+	var base_coords: Array[Vector2] = [
+		Vector2(-0.22, 0.24), Vector2(0.14, 0.24),
+		Vector2(-0.22, 0.58), Vector2(0.14, 0.58),
+		Vector2(-0.22, 0.90), Vector2(0.14, 0.90),
+	]
+	# Layer 1 (y=0.55): 4 boxes straddling base, peaking at the chute lip height
+	var mid_coords: Array[Vector2] = [
+		Vector2(-0.20, 0.40), Vector2(0.12, 0.40),
+		Vector2(-0.20, 0.74), Vector2(0.12, 0.74),
+	]
+	# Layer 2 (y=0.84): 2 boxes teetering above the chute lip (prime nudge targets!)
+	var top_coords: Array[Vector2] = [
+		Vector2(-0.20, 0.56), Vector2(0.10, 0.56),
+	]
+	for c in base_coords:
+		slots.append(Vector3(c.x + randf_range(-0.015, 0.015), 0.26, c.y + randf_range(-0.015, 0.015)))
+	for c in mid_coords:
+		slots.append(Vector3(c.x + randf_range(-0.015, 0.015), 0.55, c.y + randf_range(-0.015, 0.015)))
+	for c in top_coords:
+		slots.append(Vector3(c.x + randf_range(-0.015, 0.015), 0.84, c.y + randf_range(-0.015, 0.015)))
+	while slots.size() < count:
+		var extra_i: int = slots.size() - 12
+		var layer: int = 3 + (extra_i / 4)
+		var sub: int = extra_i % 4
+		var ex: float = (-0.20 if (sub % 2 == 0) else 0.10) + randf_range(-0.02, 0.02)
+		var ez: float = (0.42 if (sub < 2) else 0.72) + randf_range(-0.02, 0.02)
+		slots.append(Vector3(ex, 0.26 + float(layer) * 0.29, ez))
+	return slots
+
+
+func spawn_extra_stack_boxes(count: int) -> void:
+	var tier_id: int = IncrementalState.current_tier
+	var tdef: Dictionary = CabinetTierData.get_tier(tier_id)
+	var mass_scale: float = float(tdef.get("mass_scale", 1.0))
+	var pool: Array[String] = PrizeCatalog.get_prizes_for_tier(tier_id)
+	var native_pool: Array[String] = PrizeCatalog.get_native_prizes_for_tier(tier_id)
+	if pool.is_empty():
+		pool = ["hero_warrior"]
+	for i in range(count):
+		var sx: float = (-0.20 if (i % 2 == 0) else 0.12) + randf_range(-0.03, 0.03)
+		var sz: float = (0.42 if (i < 2) else 0.74) + randf_range(-0.03, 0.03)
+		var sy: float = 1.25 + float(i) * 0.30
+		_spawn_single_prize(_capsules.size() + i, "plush_box", Vector3(sx, sy, sz), mass_scale, pool, native_pool)
+
+
+func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float, pool: Array[String], native_pool: Array[String]) -> void:
+	var prof := ProfileManager.profile
 	var cap_palette: Array[Color] = [
 		Color(0.14, 0.45, 0.62, 0.74), Color(0.18, 0.50, 0.40, 0.74), Color(0.62, 0.22, 0.26, 0.74),
 		Color(0.76, 0.54, 0.18, 0.74), Color(0.44, 0.26, 0.62, 0.74), Color(0.20, 0.44, 0.52, 0.74),
 	]
+	var pdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS[pkey]
+	var hid: String
+	if not native_pool.is_empty() and IncrementalState.rng.randf() < 0.70:
+		hid = native_pool[IncrementalState.rng.randi() % native_pool.size()]
+	else:
+		hid = pool[IncrementalState.rng.randi() % pool.size()]
+	var udef: Dictionary = PrizeCatalog.PRIZES[hid]
+	var cap_r: float = float(pdef["radius"])
+	var is_box: bool = bool(pdef.get("is_box", false))
+	var scaled_mass: float = roundf(float(pdef["mass"]) * mass_scale * 100.0) / 100.0
 
-	for i in range(total):
-		var pkey: String = planned_variants[i]
-		var pdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS[pkey]
-		var hid: String
-		if not native_pool.is_empty() and IncrementalState.rng.randf() < 0.70:
-			hid = native_pool[IncrementalState.rng.randi() % native_pool.size()]
-		else:
-			hid = pool[IncrementalState.rng.randi() % pool.size()]
-		var udef: Dictionary = PrizeCatalog.PRIZES[hid]
-		var cap_r: float = float(pdef["radius"])
-		var scaled_mass: float = roundf(float(pdef["mass"]) * mass_scale * 100.0) / 100.0
-
-		var rb := RigidBody3D.new()
-		rb.name = "Cap_%d_%s" % [i, pkey]
-		rb.collision_layer = 2
-		rb.collision_mask = 1 | 2 | 4
-		rb.mass = scaled_mass
-		rb.linear_damp = 0.24
-		rb.angular_damp = 0.50
-		rb.continuous_cd = true
-		if prof != null and prof.enable_capsule_contact_sfx:
-			rb.contact_monitor = true
-			rb.max_contacts_reported = 2
-			rb.body_entered.connect(_on_capsule_contact.bind(rb, pkey))
-		rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	var rb := RigidBody3D.new()
+	rb.name = "Cap_%d_%s" % [idx, pkey]
+	rb.collision_layer = 2
+	rb.collision_mask = 1 | 2 | 4
+	rb.mass = scaled_mass
+	rb.linear_damp = 0.30 if is_box else 0.24
+	rb.angular_damp = 0.68 if is_box else 0.50
+	rb.continuous_cd = true
+	if prof != null and prof.enable_capsule_contact_sfx:
+		rb.contact_monitor = true
+		rb.max_contacts_reported = 2
+		rb.body_entered.connect(_on_capsule_contact.bind(rb, pkey))
+	rb.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	if is_box:
+		rb.center_of_mass = Vector3(0.0, -0.04, 0.0)
+	else:
 		var com_off := Vector3(0.0, -cap_r * 0.25, 0.0) if pkey == "capsule_tumbler" else Vector3.ZERO
 		rb.center_of_mass = Vector3(0.0, -cap_r * 0.20, 0.0) + com_off
 
-		var pm := PhysicsMaterial.new()
-		pm.friction = float(pdef["friction"])
-		pm.bounce = float(pdef["bounce"])
-		rb.physics_material_override = pm
+	var pm := PhysicsMaterial.new()
+	pm.friction = float(pdef["friction"])
+	pm.bounce = float(pdef["bounce"])
+	rb.physics_material_override = pm
 
+	if is_box:
+		var bsize: Vector3 = pdef.get("box_size", Vector3(0.34, 0.28, 0.34))
+		var bcs := CollisionShape3D.new()
+		var bsh := BoxShape3D.new()
+		bsh.size = bsize
+		bcs.shape = bsh
+		rb.add_child(bcs)
+
+		# Stylized semi-translucent colorful plush display box + top ribbon lid
+		var box_col: Color = cap_palette[idx % cap_palette.size()]
+		var box_mi := MeshInstance3D.new()
+		var box_mesh := BoxMesh.new()
+		box_mesh.size = bsize * 0.98
+		box_mi.mesh = box_mesh
+		var box_mat := StandardMaterial3D.new()
+		box_mat.albedo_color = Color(box_col.r, box_col.g, box_col.b, 0.42)
+		box_mat.roughness = 0.22
+		box_mat.metallic = 0.08
+		box_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		box_mi.material_override = box_mat
+		box_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(box_mi)
+
+		var lid_mi := MeshInstance3D.new()
+		var lid_mesh := BoxMesh.new()
+		lid_mesh.size = Vector3(bsize.x * 1.01, 0.032, bsize.z * 1.01)
+		lid_mi.mesh = lid_mesh
+		lid_mi.position = Vector3(0.0, bsize.y * 0.5 - 0.016, 0.0)
+		var lid_mat := StandardMaterial3D.new()
+		lid_mat.albedo_color = Color("#e8be66")
+		lid_mat.roughness = 0.26
+		lid_mat.metallic = 0.75
+		lid_mi.material_override = lid_mat
+		lid_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(lid_mi)
+	else:
 		var cs := CollisionShape3D.new()
 		var ss := SphereShape3D.new()
 		ss.radius = cap_r
@@ -258,8 +377,6 @@ func respawn_bin_capsules() -> void:
 			var rib_col := CollisionShape3D.new()
 			rib_col.shape = _make_hex_capsule_shape(cap_r)
 			rb.add_child(rib_col)
-
-		# Variant 2 physical 'ㄷ' brass keyring loop on top (snaggable by l_hook / prong tips)
 		if pkey == "capsule_ring":
 			for tx in [-0.038, 0.038]:
 				var post := CollisionShape3D.new()
@@ -275,55 +392,74 @@ func respawn_bin_capsules() -> void:
 			bar.position = Vector3(0.0, cap_r + 0.052, 0.0)
 			rb.add_child(bar)
 
-		# 2-tier layout avoiding the chute corner (x <= -0.28, z >= 0.14)
-		var col := i % 4
-		var row := (i / 4) % 3
-		var tier := i / 12
-		var sx := -0.68 + float(col) * 0.48 + randf_range(-0.04, 0.04)
-		var sz := -0.68 + float(row) * 0.46 + randf_range(-0.04, 0.04)
-		if sx < -0.22 and sz > 0.06:
-			sx = 0.46 + randf_range(-0.24, 0.32)
-			sz = 0.30 + randf_range(-0.18, 0.22)
-		rb.position = Vector3(sx, 0.23 + float(tier) * 0.36 + randf_range(0.0, 0.05), sz)
+	rb.position = pos
+	if is_box:
+		rb.rotation = Vector3(0.0, randf_range(-0.14, 0.14), 0.0)
+	else:
 		rb.rotation = Vector3(randf_range(-0.08, 0.08), randf_range(-0.66, 0.66), randf_range(-0.08, 0.08))
-		_cap_container.add_child(rb)
-		_stage.register_body(rb)
+	_cap_container.add_child(rb)
+	_stage.register_body(rb)
 
-		var lod_node := _spawn_lod_figurine(String(udef["glb"]), hid, udef)
-		if lod_node != null:
-			var fig_scale := cap_r * 1.56
-			lod_node.scale = Vector3.ONE * fig_scale
-			lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
-			rb.add_child(lod_node)
+	var lod_node := _spawn_lod_figurine(String(udef["glb"]), hid, udef)
+	if lod_node != null:
+		var fig_scale: float = 0.24 if is_box else cap_r * 1.56
+		lod_node.scale = Vector3.ONE * fig_scale
+		lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
+		rb.add_child(lod_node)
 
-		var variant_pastel := {
-			"capsule_ring": [Color(0.74, 0.44, 0.14, 0.72), Color(0.68, 0.16, 0.24, 0.72)],
-			"capsule_metal_hex": [Color(0.36, 0.20, 0.58, 0.72), Color(0.14, 0.36, 0.64, 0.72)],
-			"capsule_tumbler": [Color(0.12, 0.48, 0.36, 0.72), Color(0.14, 0.44, 0.52, 0.72)],
-		}
-		var cup_col: Color = (variant_pastel[pkey] as Array)[i % 2] if variant_pastel.has(pkey) else cap_palette[i % cap_palette.size()]
-		_capsules.append({
-			"rb": rb,
-			"unit_id": hid,
-			"prize_id": hid,
-			"mass": scaled_mass,
-			"phys_key": pkey,
-			"radius": cap_r,
-			"color": cup_col,
-			"magnetic": bool(pdef["magnetic"]),
-			"coins": int(int(pdef.get("coins", 0))),
-		})
+	var variant_pastel := {
+		"capsule_ring": [Color(0.74, 0.44, 0.14, 0.72), Color(0.68, 0.16, 0.24, 0.72)],
+		"capsule_metal_hex": [Color(0.36, 0.20, 0.58, 0.72), Color(0.14, 0.36, 0.64, 0.72)],
+		"capsule_tumbler": [Color(0.12, 0.48, 0.36, 0.72), Color(0.14, 0.44, 0.52, 0.72)],
+	}
+	var cup_col: Color = (variant_pastel[pkey] as Array)[idx % 2] if variant_pastel.has(pkey) else cap_palette[idx % cap_palette.size()]
+	_capsules.append({
+		"rb": rb,
+		"unit_id": hid,
+		"prize_id": hid,
+		"mass": scaled_mass,
+		"phys_key": pkey,
+		"is_box": is_box,
+		"radius": cap_r,
+		"color": cup_col,
+		"magnetic": bool(pdef["magnetic"]),
+		"coins": int(pdef.get("coins", 0)),
+	})
 
 
 func trim_to_profile(profile: RenderProfile) -> void:
 	if profile == null:
 		return
-	while _capsules.size() > profile.max_capsules:
+	var max_allowed: int = profile.max_capsules + IncrementalState.get_extra_stack_count() + 4
+	while _capsules.size() > max_allowed:
 		var entry: Dictionary = _capsules.pop_back()
 		var rb: RigidBody3D = entry["rb"]
 		if is_instance_valid(rb):
 			_stage.unregister_body(rb)
 			rb.queue_free()
+
+
+## Phase 2: Directional Nudge Sweeper impulse — shoves stacked boxes & capsules toward the chute lip!
+func apply_nudge_impulse(origin: Vector3, strength: float, radius: float = 0.85) -> int:
+	var chute_target: Vector3 = _stage.to_global(Vector3(-0.86, 0.28, 0.72))
+	var hit_count: int = 0
+	for entry in _capsules:
+		var rb: RigidBody3D = entry["rb"]
+		if not is_instance_valid(rb):
+			continue
+		var d: float = rb.global_position.distance_to(origin)
+		if d <= radius:
+			rb.sleeping = false
+			var falloff: float = clampf(1.0 - (d / radius) * 0.55, 0.35, 1.0)
+			var to_chute: Vector3 = chute_target - rb.global_position
+			to_chute.y = 0.0
+			var dir: Vector3 = to_chute.normalized() if to_chute.length_squared() > 0.001 else Vector3(-1.0, 0.0, 0.6).normalized()
+			var imp: Vector3 = (dir * 1.15 + Vector3(0.0, 0.42, 0.0)) * strength * falloff * clampf(rb.mass, 0.45, 1.25)
+			rb.apply_central_impulse(imp)
+			var tumble_axis: Vector3 = Vector3.UP.cross(dir).normalized()
+			rb.apply_torque_impulse(tumble_axis * (0.28 * strength * falloff))
+			hit_count += 1
+	return hit_count
 
 
 ## Phase 5-4: Physical cabinet shake nudge applied to all bin capsules.
@@ -369,9 +505,13 @@ func check_chute_captures() -> bool:
 			last_capture_batch.append(res)
 			EventBus.prize_captured.emit(res)
 
+			var av_count: int = int(res.get("avalanche_count", 1))
+			var av_mult: float = float(res.get("avalanche_mult", 1.0))
 			var msg: String = "+%d 코인 · %s" % [int(res["coins"]), String(res["prize_name"])]
 			if int(res["scrap"]) > 0:
 				msg += " (+고철 %d)" % int(res["scrap"])
+			if av_count >= 2:
+				msg = "★ AVALANCHE ×%.1f (%d연쇄!) " % [av_mult, av_count] + msg
 			if String(res["variant"]) == "holo":
 				msg = "★ HOLO 변종! " + msg
 			elif String(res["variant"]) == "gold":
@@ -380,7 +520,8 @@ func check_chute_captures() -> bool:
 				msg += " [진열장 등록!]"
 			if bool(res["energy_refunded"]):
 				msg += " [⚡+1 환급]"
-			EventBus.toast_requested.emit(msg, Color("#67e8f9") if is_special else Color("#fde047"))
+			var toast_col: Color = Color("#f472b6") if av_count >= 2 else (Color("#67e8f9") if is_special else Color("#fde047"))
+			EventBus.toast_requested.emit(msg, toast_col)
 	return any_captured
 
 
@@ -414,11 +555,16 @@ func sync_multimeshes(_delta: float = 0.016) -> void:
 				var r: float = float(entry["radius"])
 				var scaled_basis := rb_xf.basis.scaled(Vector3.ONE * r)
 				var xf := Transform3D(scaled_basis, rb_xf.origin)
-				mm_top.set_instance_transform(i, xf)
-				mm_seam.set_instance_transform(i, xf)
-				mm_bot.set_instance_transform(i, Transform3D(scaled_basis * flip_bot, rb_xf.origin))
-				var col: Color = entry["color"]
-				mm_bot.set_instance_color(i, col)
+				if bool(entry.get("is_box", false)):
+					mm_top.set_instance_transform(i, hide_xf)
+					mm_seam.set_instance_transform(i, hide_xf)
+					mm_bot.set_instance_transform(i, hide_xf)
+				else:
+					mm_top.set_instance_transform(i, xf)
+					mm_seam.set_instance_transform(i, xf)
+					mm_bot.set_instance_transform(i, Transform3D(scaled_basis * flip_bot, rb_xf.origin))
+					var col: Color = entry["color"]
+					mm_bot.set_instance_color(i, col)
 				if _cap_shadow_mm != null:
 					var bp := rb_xf.origin
 					var in_chute_hole := (bp.x < -0.34 and bp.z > 0.22)

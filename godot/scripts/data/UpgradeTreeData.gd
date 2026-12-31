@@ -129,6 +129,19 @@ const UPGRADES: Array[Dictionary] = [
 		"prereq": "",
 	},
 
+	{
+		"id": "nudge_sweeper",
+		"category": "special",
+		"name": "집게 툭 치기 · 스위퍼 바",
+		"desc": "툭 치기[E] 및 하강 시 슈트 방향 밀어내기 충격 +40% / Lv (산사태 유발)",
+		"max_level": 3,
+		"base_coins": 45.0,
+		"growth": 1.9,
+		"scrap_base": 0,
+		"scrap_step": 1,
+		"prereq": "",
+	},
+
 	# 4. Mobility & Energy
 	{
 		"id": "gantry_speed",
@@ -203,6 +216,31 @@ const UPGRADES: Array[Dictionary] = [
 		"scrap_base": 0,
 		"scrap_step": 0,
 		"prereq": "",
+	},
+
+	{
+		"id": "stack_density",
+		"category": "chute",
+		"name": "경품 탑 쌓기 적재량",
+		"desc": "슈트 옆에 적층 봉제 박스를 +4개/Lv 더 높게 피라미드로 쌓아 올림",
+		"max_level": 3,
+		"base_coins": 38.0,
+		"growth": 1.85,
+		"scrap_base": 0,
+		"scrap_step": 1,
+		"prereq": "",
+	},
+	{
+		"id": "chute_lip_lower",
+		"category": "chute",
+		"name": "슈트 아크릴 턱 낮추기",
+		"desc": "3D 아크릴 슈트 칸막이 높이를 -8.5cm/Lv 낮춰 툭 치기 낙하 확률 급상승",
+		"max_level": 3,
+		"base_coins": 55.0,
+		"growth": 2.0,
+		"scrap_base": 0,
+		"scrap_step": 1,
+		"prereq": "stack_density",
 	},
 
 	# 6. Automation & Trophy Shelf

@@ -32,6 +32,7 @@ var _turn_solenoid_ready: bool = false
 var _current_weak_prong_idx: int = -1
 var _current_voltage_is_low: bool = false
 var _clamp_timing_grade: String = ""
+var _nudge_mode: bool = false
 
 var trolley_pos := Vector3(0.04, CEILING_Y, -0.06)
 var trolley_vel := Vector3.ZERO
@@ -87,6 +88,11 @@ func _ready() -> void:
 	spawner.respawn_bin_capsules()
 
 	EventBus.mods_changed.connect(_sync_claw_mods)
+	EventBus.upgrade_purchased.connect(func(uid: String, _lv: int):
+		if uid == "stack_density" and spawner != null:
+			spawner.spawn_extra_stack_boxes(4)
+			EventBus.toast_requested.emit("★ 적층 봉제 박스 +4 투입! 출구 옆 산이 높아집니다!", Color("#67e8f9"))
+	)
 	EventBus.profile_changed.connect(apply_profile)
 	EventBus.claw_shake_requested.connect(trigger_shake)
 	EventBus.claw_reroll_requested.connect(_on_claw_reroll_requested)
@@ -194,6 +200,8 @@ func trigger_shake() -> bool:
 func _sync_claw_mods() -> void:
 	if physics_rig != null:
 		physics_rig.sync_mods()
+	if visuals != null:
+		visuals.sync_chute_lip_height()
 	if state == ClawState.IDLE:
 		_init_drop_solenoid_profile()
 
@@ -226,6 +234,7 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 		EventBus.toast_requested.emit("이번 교대 에너지 소진! 개조 후 다음 교대를 시작하세요.", Color("#f0c438"))
 		return
 	IncrementalState.consume_energy_for_drop()
+	_nudge_mode = false
 	_turn_timer_active = false
 	_captured_this_turn = false
 	_clamp_timing_grade = ""
@@ -258,6 +267,57 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	for entry in spawner.get_capsules():
 		entry["_overload_notified"] = false
 	EventBus.claw_drop_started.emit()
+
+
+## Phase 2: Dedicated Nudge Tap [E] — fast half-drop to stack height to shove stacked boxes over the chute lip!
+func trigger_nudge_tap() -> void:
+	if not stage_active or (IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open):
+		return
+	if tilt_lock_timer > 0.0:
+		EventBus.toast_requested.emit("TILT 잠금 중! (%.1f초)" % tilt_lock_timer, Color("#ef4444"))
+		return
+	if state != ClawState.IDLE:
+		return
+	if IncrementalState.energy_left <= 0:
+		EventBus.toast_requested.emit("이번 교대 에너지 소진! 개조 후 다음 교대를 시작하세요.", Color("#f0c438"))
+		return
+	IncrementalState.consume_energy_for_drop()
+	_nudge_mode = true
+	_turn_timer_active = false
+	_captured_this_turn = false
+	_clamp_timing_grade = ""
+	_descend_elapsed = 0.0
+	_slack_timer = 0.0
+	_vr2_switched = false
+	_ceiling_thud_played = false
+	_carrying_prize = false
+	_chute_settle_timer = 0.0
+	_ceiling_thud_timer = 0.0
+	state = ClawState.DESCEND
+	state_timer = 0.0
+	_turn_capture_count = 0
+	if physics_rig != null:
+		physics_rig.set_descend_slip_mode(true)
+	if visuals != null and physics_rig != null and physics_rig.claw_hub != null:
+		visuals.trigger_descend_fx(physics_rig.claw_hub.position)
+	AudioManager.play_sfx("cable_drop", 1.28)
+	EventBus.claw_drop_started.emit()
+
+
+func _execute_nudge_strike() -> void:
+	var origin: Vector3 = physics_rig.claw_hub.global_position if (physics_rig != null and physics_rig.claw_hub != null) else global_position
+	var strength: float = IncrementalState.get_nudge_impulse_strength()
+	var hit_n: int = spawner.apply_nudge_impulse(origin, strength, 0.88)
+	if visuals != null and physics_rig != null and physics_rig.claw_hub != null:
+		visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
+	FeedbackBus.trigger("medium", origin, {"sfx": "anvil_strike", "pitch": 1.18, "trauma_scale": 0.72, "skip_hit_stop": true})
+	if hit_n > 0:
+		EventBus.toast_requested.emit("★ 툭 치기! (%d개 경품 출구 방향으로 밀어냄)" % hit_n, Color("#67e8f9"))
+	else:
+		EventBus.toast_requested.emit("툭 치기! (경품 더미 위에서 [E]를 눌러보세요)", Color("#94a3b8"))
+	physics_rig.set_descend_slip_mode(false)
+	state = ClawState.LIFT
+	state_timer = 0.0
 
 
 func set_title_paused(paused: bool) -> void:
@@ -400,6 +460,8 @@ func _enter_close_state(manual_brake: bool) -> void:
 	physics_rig.set_descend_slip_mode(false)
 	physics_rig.set_free_open_limit(true)
 	physics_rig.apply_chaos_shockwave(spawner.get_capsules())
+	if IncrementalState.get_upgrade_level("nudge_sweeper") >= 1 and physics_rig.claw_hub != null:
+		spawner.apply_nudge_impulse(physics_rig.claw_hub.global_position, IncrementalState.get_nudge_impulse_strength() * 0.42, 0.72)
 	_clamp_timing_grade = ""
 	var pitch := 1.12
 	var trauma_sc := 1.0
@@ -652,8 +714,9 @@ func _step_claw_state(delta: float) -> void:
 		ClawState.DESCEND:
 			trolley_vel = Vector3.ZERO
 			_descend_elapsed += delta
-			var eff_max_cable := MAX_CABLE_LEN + float(swivel_lv) * 0.06
-			cable_len = minf(eff_max_cable, cable_len + 2.28 * delta)
+			var eff_max_cable := (1.36 if _nudge_mode else (MAX_CABLE_LEN + float(swivel_lv) * 0.06))
+			var desc_spd: float = 3.15 if _nudge_mode else 2.28
+			cable_len = minf(eff_max_cable, cable_len + desc_spd * delta)
 			# Real arcade solenoid-OFF descent: soft open spring lets prongs yield past neighboring capsules
 			physics_rig.set_hinge_motor(-1.5, 1.8, delta)
 			physics_rig.apply_magnet_pull(delta, spawner.get_capsules())
@@ -687,6 +750,8 @@ func _step_claw_state(delta: float) -> void:
 			if false:
 				if tut_reached or _descend_elapsed >= 2.6:
 					_enter_close_state(false)
+			elif _nudge_mode and (cable_len >= eff_max_cable - 0.02 or _slack_timer >= 0.06 or _descend_elapsed >= 0.65):
+				_execute_nudge_strike()
 			elif cable_len >= eff_max_cable - 0.02 or _slack_timer >= 0.11 or _descend_elapsed >= 1.85:
 				_enter_close_state(false)
 
@@ -708,6 +773,19 @@ func _step_claw_state(delta: float) -> void:
 
 		ClawState.LIFT:
 			trolley_vel = Vector3.ZERO
+			if _nudge_mode:
+				cable_len = maxf(MIN_CABLE_LEN, cable_len - 2.45 * delta)
+				physics_rig.set_hinge_motor(-2.6, 14.0, delta)
+				if cable_len <= MIN_CABLE_LEN + 0.03:
+					_nudge_mode = false
+					state = ClawState.IDLE
+					state_timer = 0.0
+					spawner.ensure_min_capsules(10)
+					IncrementalState.on_drop_turn_finished(_captured_this_turn)
+					EventBus.claw_turn_finished.emit(_captured_this_turn)
+					_init_drop_solenoid_profile()
+					reset_turn_timer()
+				return
 			if false and physics_rig.claw_hub != null:
 				var damp_l := exp(-8.0 * delta)
 				physics_rig.claw_hub.linear_velocity.x *= damp_l

@@ -20,6 +20,7 @@ func _initialize() -> void:
 		"test_shift_loop_and_combo_refund",
 		"test_trophy_shelf_passive_cps",
 		"test_tier_unlock_and_save_roundtrip",
+		"test_phase2_stack_nudge_and_avalanche",
 		"test_30_shift_progression_simulation",
 	]:
 		var ok: Variant = call(t)
@@ -84,7 +85,7 @@ func test_prize_catalog_glbs_exist() -> bool:
 
 func test_upgrade_tree_integrity() -> bool:
 	assert_eq(UpgradeTreeData.CATEGORIES.size(), 6, "6 upgrade axes")
-	assert_eq(UpgradeTreeData.UPGRADES.size(), 18, "18 core upgrades")
+	assert_eq(UpgradeTreeData.UPGRADES.size(), 21, "21 core upgrades")
 	for u in UpgradeTreeData.UPGRADES:
 		var uid: String = String(u["id"])
 		var c0: float = float(UpgradeTreeData.get_cost(uid, 0)["coins"])
@@ -188,4 +189,39 @@ func test_30_shift_progression_simulation() -> bool:
 	assert_true(_inc.get_passive_cps() >= 5.0, "30-shift sim reaches >= 5.0 CPS")
 	assert_true(not is_nan(_inc.coins) and _inc.coins >= 0.0, "no NaN in coins")
 	_save.clear_save()
+	return true
+
+func test_phase2_stack_nudge_and_avalanche() -> bool:
+	_inc.reset_fresh()
+	assert_true(PrizeCatalog.CAPSULE_PHYSICS.has("plush_box"), "plush_box shell exists")
+	assert_true(bool(PrizeCatalog.CAPSULE_PHYSICS["plush_box"].get("is_box", false)), "plush_box is_box=true")
+	assert_eq(_inc.get_extra_stack_count(), 0, "stack_density Lv0 -> 0 extra")
+	assert_eq(_inc.get_chute_lip_drop_m(), 0.0, "chute_lip_lower Lv0 -> 0.0m drop")
+	var nudge0: float = _inc.get_nudge_impulse_strength()
+	assert_true(nudge0 >= 1.0, "base nudge impulse >= 1.0")
+
+	_inc.coins = 50000.0
+	_inc.scrap = 200
+	assert_true(not _inc.can_buy_upgrade("chute_lip_lower"), "chute_lip_lower requires stack_density")
+	assert_true(_inc.buy_upgrade("stack_density"), "buy stack_density Lv1")
+	assert_eq(_inc.get_extra_stack_count(), 4, "stack_density Lv1 -> +4 boxes")
+	assert_true(_inc.buy_upgrade("chute_lip_lower"), "buy chute_lip_lower Lv1")
+	assert_true(absf(_inc.get_chute_lip_drop_m() - 0.085) < 0.001, "chute_lip_lower Lv1 -> 0.085m")
+	assert_true(_inc.buy_upgrade("nudge_sweeper"), "buy nudge_sweeper Lv1")
+	assert_true(_inc.get_nudge_impulse_strength() > nudge0 + 0.5, "nudge_sweeper Lv1 boosts impulse")
+
+	# Avalanche combo cascade check (1 -> 1.0x, 2 -> 1.5x, 3 -> 2.5x, 4 -> 4.0x)
+	assert_eq(_inc.get_avalanche_mult(1), 1.0, "avalanche 1 -> 1.0x")
+	assert_eq(_inc.get_avalanche_mult(2), 1.5, "avalanche 2 -> 1.5x")
+	assert_eq(_inc.get_avalanche_mult(3), 2.5, "avalanche 3 -> 2.5x")
+	assert_eq(_inc.get_avalanche_mult(4), 4.0, "avalanche 4 -> 4.0x")
+
+	var r1: Dictionary = _inc.on_capsule_extracted("hero_warrior", "plush_box", 0.52)
+	var r2: Dictionary = _inc.on_capsule_extracted("hero_warrior", "plush_box", 0.52)
+	var r3: Dictionary = _inc.on_capsule_extracted("hero_warrior", "plush_box", 0.52)
+	assert_eq(int(r1["avalanche_count"]), 1, "1st capture avalanche_count=1")
+	assert_eq(int(r2["avalanche_count"]), 2, "2nd rapid capture avalanche_count=2")
+	assert_eq(float(r2["avalanche_mult"]), 1.5, "2nd rapid capture mult=1.5")
+	assert_eq(int(r3["avalanche_count"]), 3, "3rd rapid capture avalanche_count=3")
+	assert_eq(float(r3["avalanche_mult"]), 2.5, "3rd rapid capture mult=2.5")
 	return true

@@ -14,6 +14,7 @@ var hook_cols: Array[CollisionShape3D] = []
 var weak_prong_markers: Array[MeshInstance3D] = []
 var _mod_magnet_ring: MeshInstance3D
 var _mod_torque_collar: MeshInstance3D
+var _mod_sweeper_bar: MeshInstance3D
 var _stock_tip_mat: StandardMaterial3D
 var _rubber_tip_mat: StandardMaterial3D
 var _hook_mat: StandardMaterial3D
@@ -105,6 +106,16 @@ func build_assembly(prong_count: int) -> void:
 	_mod_torque_collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mod_torque_collar.visible = IncrementalState.get_mod_level("power_grip") >= 1
 	claw_hub.add_child(_mod_torque_collar)
+
+	_mod_sweeper_bar = MeshInstance3D.new()
+	var sbm := BoxMesh.new()
+	sbm.size = Vector3(0.36, 0.045, 0.065)
+	_mod_sweeper_bar.mesh = sbm
+	_mod_sweeper_bar.position = Vector3(0.0, -0.22, 0.0)
+	_mod_sweeper_bar.material_override = _make_emissive_mat(Color("#67e8f9"), Color("#22d3ee"), 1.65)
+	_mod_sweeper_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mod_sweeper_bar.visible = IncrementalState.get_upgrade_level("nudge_sweeper") >= 1
+	claw_hub.add_child(_mod_sweeper_bar)
 
 	_stage.add_child(claw_hub)
 	_stage.register_body(claw_hub)
@@ -260,6 +271,8 @@ func sync_mods() -> void:
 		_mod_magnet_ring.visible = IncrementalState.get_mod_level("magnet_coil") >= 1
 	if is_instance_valid(_mod_torque_collar):
 		_mod_torque_collar.visible = grip_lv >= 1
+	if is_instance_valid(_mod_sweeper_bar):
+		_mod_sweeper_bar.visible = IncrementalState.get_upgrade_level("nudge_sweeper") >= 1
 	var wide := IncrementalState.get_mod_level("chaos_shockwave") >= 2
 	for h in hinges:
 		if is_instance_valid(h):

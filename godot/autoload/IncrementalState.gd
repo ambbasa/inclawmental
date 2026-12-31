@@ -35,6 +35,10 @@ var displayed_trophies: Array[String] = []
 # Automation state
 var auto_claw_enabled: bool = false
 
+# Avalanche cascade combo state
+var avalanche_count: int = 0
+var avalanche_timer: float = 0.0
+
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
 
@@ -66,6 +70,10 @@ func reset_fresh() -> void:
 
 
 func _process(delta: float) -> void:
+	if avalanche_timer > 0.0:
+		avalanche_timer -= delta
+		if avalanche_timer <= 0.0:
+			avalanche_count = 0
 	var cps: float = get_passive_cps()
 	if cps > 0.0:
 		var gain: float = cps * delta
@@ -227,6 +235,28 @@ func _get_trophy_buff_total(buff_type: String) -> float:
 	return total
 
 
+func get_chute_lip_drop_m() -> float:
+	return float(get_upgrade_level("chute_lip_lower")) * 0.085
+
+
+func get_extra_stack_count() -> int:
+	return get_upgrade_level("stack_density") * 4
+
+
+func get_nudge_impulse_strength() -> float:
+	return 1.35 + float(get_upgrade_level("nudge_sweeper")) * 0.55
+
+
+func get_avalanche_mult(count: int) -> float:
+	if count >= 4:
+		return 4.0
+	elif count == 3:
+		return 2.5
+	elif count == 2:
+		return 1.5
+	return 1.0
+
+
 func is_capsule_overloaded(capsule_mass_kg: float) -> bool:
 	return capsule_mass_kg > get_lift_capacity_kg()
 
@@ -259,7 +289,10 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	var base_c: float = float(pdef.get("base_coins", 12.0))
 	var shell_m: float = float(sdef.get("value_mult", 1.0))
 	var tier_m: float = float(tdef.get("value_scale", 1.0))
-	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult())
+	avalanche_count += 1
+	avalanche_timer = 2.6
+	var av_mult: float = get_avalanche_mult(avalanche_count)
+	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult)
 
 	var earned_scrap: int = 0
 	var scrap_ch: float = float(sdef.get("scrap_chance", 0.0))
@@ -329,6 +362,8 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		"is_new_trophy": is_new_trophy,
 		"upgraded_variant": upgraded_variant,
 		"energy_refunded": refunded,
+		"avalanche_count": avalanche_count,
+		"avalanche_mult": av_mult,
 	}
 
 
@@ -381,6 +416,8 @@ func start_new_shift(increment_num: bool = true) -> void:
 	shift_captures = 0
 	shift_misses = 0
 	consecutive_captures = 0
+	avalanche_count = 0
+	avalanche_timer = 0.0
 	is_shift_summary_open = false
 	EventBus.shift_state_changed.emit()
 	EventBus.resources_changed.emit()

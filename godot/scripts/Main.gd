@@ -81,6 +81,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if IncrementalState.auto_claw_enabled:
 				IncrementalState.set_auto_claw_enabled(false)
 			claw_stage.trigger_drop(false)
+		elif kev.keycode == KEY_E:
+			if IncrementalState.auto_claw_enabled:
+				IncrementalState.set_auto_claw_enabled(false)
+			claw_stage.trigger_nudge_tap()
 		elif kev.keycode == KEY_R:
 			claw_stage.trigger_shake()
 		elif kev.keycode == KEY_U or kev.keycode == KEY_TAB:
