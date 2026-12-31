@@ -206,7 +206,7 @@ func respawn_bin_capsules() -> void:
 	var pool: Array[String] = PrizeCatalog.get_prizes_for_tier(tier_id)
 	var native_pool: Array[String] = PrizeCatalog.get_native_prizes_for_tier(tier_id)
 	if pool.is_empty():
-		pool = ["hero_warrior"]
+		pool = ["brass_gear"]
 
 	var box_variants: Array[String] = []
 	var cap_variants: Array[String] = []
@@ -285,7 +285,7 @@ func spawn_extra_stack_boxes(count: int) -> void:
 	var pool: Array[String] = PrizeCatalog.get_prizes_for_tier(tier_id)
 	var native_pool: Array[String] = PrizeCatalog.get_native_prizes_for_tier(tier_id)
 	if pool.is_empty():
-		pool = ["hero_warrior"]
+		pool = ["brass_gear"]
 	for i in range(count):
 		var sx: float = (-0.20 if (i % 2 == 0) else 0.12) + randf_range(-0.03, 0.03)
 		var sz: float = (0.42 if (i < 2) else 0.74) + randf_range(-0.03, 0.03)
@@ -486,11 +486,11 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 	_stage.register_body(rb)
 
 	if pkey != "gold_bullion":
-		var lod_node := _spawn_lod_figurine(String(udef["glb"]), hid, udef)
+		var lod_node := PrizeMeshFactory.build_prize_mesh(hid, "normal")
 		if lod_node != null:
-			var fig_scale: float = 0.21 if is_box else cap_r * 1.56
+			var fig_scale: float = 0.28 if is_box else cap_r * 1.48
 			lod_node.scale = Vector3.ONE * fig_scale
-			lod_node.position = Vector3(0.0, -0.10, 0.0) if is_box else Vector3(0.0, -0.50 * fig_scale, 0.0)
+			lod_node.position = Vector3(0.0, -0.02, 0.0) if is_box else Vector3(0.0, 0.0, 0.0)
 			rb.add_child(lod_node)
 
 	if pkey == "bouncy_orb":
@@ -593,7 +593,7 @@ func check_chute_captures() -> bool:
 			continue
 		if rb.position.y < -0.05 and rb.position.x <= -0.44 + 0.06 and rb.position.z >= 0.34 - 0.06:
 			any_captured = true
-			var prize_id: String = String(entry.get("prize_id", entry.get("unit_id", "hero_warrior")))
+			var prize_id: String = String(entry.get("prize_id", entry.get("unit_id", "brass_gear")))
 			var pkey: String = String(entry.get("phys_key", "capsule_standard"))
 			var cap_mass: float = float(entry.get("mass", rb.mass))
 			_stage.unregister_body(rb)

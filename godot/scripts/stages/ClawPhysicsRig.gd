@@ -254,7 +254,7 @@ func sync_mods() -> void:
 
 	if is_instance_valid(claw_hub):
 		claw_hub.axis_lock_angular_y = (swivel_lv <= 0)
-	_grip_friction = 0.30 + float(grip_lv) * 0.10
+	_grip_friction = (0.30 + float(grip_lv) * 0.10) * IncrementalState.get_prong_friction_mult()
 	if _prong_phys_mat != null:
 		_prong_phys_mat.friction = _grip_friction
 		_prong_phys_mat.rough = (_grip_friction >= 0.60)
@@ -605,7 +605,7 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 	if mag_lv <= 0 or claw_hub == null:
 		return
 	var pocket := claw_hub.global_position + Vector3(0.0, -0.34, 0.0)
-	var radius := 0.40 + float(mag_lv) * 0.05
+	var radius := (0.40 + float(mag_lv) * 0.05) * IncrementalState.get_magnet_radius_mult()
 	var force_mag := 1.85 + float(mag_lv) * 0.85
 	for entry in capsules:
 		var is_mag := bool(entry["magnetic"])

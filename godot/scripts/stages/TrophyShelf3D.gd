@@ -95,7 +95,6 @@ func rebuild_trophies() -> void:
 		var pdef: Dictionary = PrizeCatalog.PRIZES.get(pid, {})
 		var rec: Dictionary = IncrementalState.trophy_collection.get(pid, {})
 		var variant: String = String(rec.get("best_variant", "normal"))
-		var glb_path: String = String(pdef.get("glb", ""))
 		var mount: Node3D = _slot_mounts[i]
 
 		var holder := Node3D.new()
@@ -124,17 +123,12 @@ func rebuild_trophies() -> void:
 		ped.material_override = pmat
 		holder.add_child(ped)
 
-		# Load real 3D figurine GLB
-		if not glb_path.is_empty() and ResourceLoader.exists(glb_path):
-			var scn: PackedScene = load(glb_path)
-			if scn != null:
-				var inst: Node3D = scn.instantiate() as Node3D
-				if inst != null:
-					inst.position = Vector3(0.0, 0.03, 0.0)
-					inst.scale = Vector3.ONE * 0.24
-					if variant != "normal":
-						_apply_variant_tint(inst, variant)
-					holder.add_child(inst)
+		# Build procedural Clockwork Curio / Mascot miniature
+		var inst: Node3D = PrizeMeshFactory.build_prize_mesh(pid, variant)
+		if inst != null:
+			inst.position = Vector3(0.0, 0.14, 0.0)
+			inst.scale = Vector3.ONE * 0.30
+			holder.add_child(inst)
 		_figurine_nodes.append(holder)
 
 

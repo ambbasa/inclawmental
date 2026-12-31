@@ -45,6 +45,7 @@ var _upgrade_modal: PanelContainer
 var _upgrade_list_box: VBoxContainer
 var _cat_buttons: Dictionary = {}
 var _btn_prestige_tab: Button
+var _btn_collection_tab: Button
 var _selected_cat: String = "torque"
 
 var _shift_modal: PanelContainer
@@ -118,7 +119,8 @@ func _process(delta: float) -> void:
 			else:
 				_avalanche_lbl.text = "연쇄 대기 (%.1fs) — 1개 더 낙하 시 x1.5!" % IncrementalState.avalanche_timer
 				_avalanche_lbl.add_theme_color_override("font_color", Color("#fde68a"))
-			_avalanche_bar.value = clampf(IncrementalState.avalanche_timer / 2.8, 0.0, 1.0) * 100.0
+			var av_win: float = maxf(0.5, IncrementalState.get_avalanche_window())
+			_avalanche_bar.value = clampf(IncrementalState.avalanche_timer / av_win, 0.0, 1.0) * 100.0
 		else:
 			_avalanche_panel.visible = false
 
@@ -547,17 +549,32 @@ func _build_upgrade_modal() -> void:
 		tabs.add_child(tb)
 		_cat_buttons[cid] = tb
 
-	# Full-width Prestige Expansion Tab
+	# Special Tabs Row: Prestige Expansion + Trophy Collection / Set Bonuses
+	var special_tabs := HBoxContainer.new()
+	special_tabs.add_theme_constant_override("separation", 8)
+	root_v.add_child(special_tabs)
+
 	_btn_prestige_tab = Button.new()
-	_btn_prestige_tab.text = "★ 점포 확장 (환생 · 영구 개조 5종)"
+	_btn_prestige_tab.text = "★ 점포 확장 (환생 · 영구 개조)"
 	_btn_prestige_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_prestige_tab.custom_minimum_size = Vector2(0, 38)
-	_style_arcade_btn(_btn_prestige_tab, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 15)
+	_style_arcade_btn(_btn_prestige_tab, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
 	_btn_prestige_tab.pressed.connect(func():
 		_selected_cat = "prestige"
 		_rebuild_upgrade_list()
 	)
-	root_v.add_child(_btn_prestige_tab)
+	special_tabs.add_child(_btn_prestige_tab)
+
+	_btn_collection_tab = Button.new()
+	_btn_collection_tab.text = "◆ 도감·진열장 (15종 · 세트 버프)"
+	_btn_collection_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_collection_tab.custom_minimum_size = Vector2(0, 38)
+	_style_arcade_btn(_btn_collection_tab, Color("#1e293b"), Color("#38bdf8"), Color("#e0f2fe"), 14)
+	_btn_collection_tab.pressed.connect(func():
+		_selected_cat = "collection"
+		_rebuild_upgrade_list()
+	)
+	special_tabs.add_child(_btn_collection_tab)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -660,7 +677,7 @@ func toggle_upgrade_modal() -> void:
 	_upgrade_modal.visible = not _upgrade_modal.visible
 	IncrementalState.is_upgrade_modal_open = _upgrade_modal.visible
 	if _upgrade_modal.visible:
-		if _selected_cat == "prestige":
+		if _selected_cat == "prestige" or _selected_cat == "collection":
 			_selected_cat = "torque"
 		_apply_responsive_layout()
 		_rebuild_upgrade_list()
@@ -668,6 +685,14 @@ func toggle_upgrade_modal() -> void:
 
 func open_prestige_tab() -> void:
 	_selected_cat = "prestige"
+	_upgrade_modal.visible = true
+	IncrementalState.is_upgrade_modal_open = true
+	_apply_responsive_layout()
+	_rebuild_upgrade_list()
+
+
+func open_collection_tab() -> void:
+	_selected_cat = "collection"
 	_upgrade_modal.visible = true
 	IncrementalState.is_upgrade_modal_open = true
 	_apply_responsive_layout()
@@ -692,10 +717,17 @@ func _rebuild_upgrade_list() -> void:
 		var active: bool = (_selected_cat == String(cid))
 		_style_arcade_btn(b, Color("#451a03") if active else Color("#241b14"), Color("#fde047") if active else Color("#b88e44"), Color("#fef3c7"), 14)
 	var p_active: bool = (_selected_cat == "prestige")
-	_style_arcade_btn(_btn_prestige_tab, Color("#581c87") if p_active else Color("#2e1065"), Color("#f472b6") if p_active else Color("#c084fc"), Color("#fdf4ff"), 15)
+	_style_arcade_btn(_btn_prestige_tab, Color("#581c87") if p_active else Color("#2e1065"), Color("#f472b6") if p_active else Color("#c084fc"), Color("#fdf4ff"), 14)
+	var c_active: bool = (_selected_cat == "collection")
+	if _btn_collection_tab != null:
+		_btn_collection_tab.text = "◆ 도감·진열장 (%d/%d · 세트 버프)" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
+		_style_arcade_btn(_btn_collection_tab, Color("#0c4a6e") if c_active else Color("#1e293b"), Color("#fde047") if c_active else Color("#38bdf8"), Color("#f0f9ff"), 14)
 
 	if _selected_cat == "prestige":
 		_build_prestige_panel_contents()
+		return
+	if _selected_cat == "collection":
+		_build_collection_panel_contents()
 		return
 
 	var items: Array[Dictionary] = UpgradeTreeData.get_upgrades_in_category(_selected_cat)
@@ -858,6 +890,97 @@ func _build_prestige_panel_contents() -> void:
 					AudioManager.play_sfx("anvil_strike", -4.0, 1.22)
 			)
 		row.add_child(buy_btn)
+
+
+
+func _build_collection_panel_contents() -> void:
+	# 1) Pity Counter & Overall Summary Banner
+	var pity_banner := PanelContainer.new()
+	pity_banner.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.14, 0.22, 0.95), Color("#38bdf8"), 10))
+	_upgrade_list_box.add_child(pity_banner)
+
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 6)
+	pity_banner.add_child(pv)
+
+	var pity_lbl := Label.new()
+	var remain: int = maxi(0, IncrementalState.PITY_THRESHOLD - IncrementalState.pity_counter)
+	pity_lbl.text = "◆ 도감 수집: %d / %d종  |  진열장 패시브: +%.1f/s  |  황금 천장: %d / %d (앞으로 %d회 추출 시 골드 이상 확정!)" % [
+		IncrementalState.trophy_collection.size(),
+		PrizeCatalog.PRIZES.size(),
+		IncrementalState.get_passive_cps(),
+		IncrementalState.pity_counter,
+		IncrementalState.PITY_THRESHOLD,
+		remain,
+	]
+	pity_lbl.add_theme_font_size_override("font_size", 14)
+	pity_lbl.add_theme_color_override("font_color", Color("#fde047"))
+	pity_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pv.add_child(pity_lbl)
+
+	var buff_summary := Label.new()
+	buff_summary.text = "활성 패시브: 인양력 %.2fkg | 자력 x%.2f | 마찰 x%.2f | 눈사태 %.1fs" % [
+		IncrementalState.get_lift_capacity_kg(),
+		IncrementalState.get_magnet_radius_mult(),
+		IncrementalState.get_prong_friction_mult(),
+		IncrementalState.get_avalanche_window(),
+	]
+	buff_summary.add_theme_font_size_override("font_size", 13)
+	buff_summary.add_theme_color_override("font_color", Color("#bae6fd"))
+	buff_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pv.add_child(buff_summary)
+
+	# 2) Tier 5/5 Set Bonus Cards + Prize Lists by Tier
+	for tier_id in [1, 2, 3]:
+		var sdef: Dictionary = PrizeCatalog.TIER_SET_BONUSES[tier_id]
+		var count: int = IncrementalState.get_tier_discovery_count(tier_id)
+		var achieved: bool = IncrementalState.has_tier_set_bonus(tier_id)
+
+		var set_card := PanelContainer.new()
+		set_card.add_theme_stylebox_override("panel", _make_brass_panel(
+			Color(0.11, 0.22, 0.14, 0.94) if achieved else Color(0.12, 0.10, 0.08, 0.92),
+			Color("#4ade80") if achieved else Color("#b88e44"),
+			8
+		))
+		_upgrade_list_box.add_child(set_card)
+
+		var sv := VBoxContainer.new()
+		sv.add_theme_constant_override("separation", 4)
+		set_card.add_child(sv)
+
+		var set_title := Label.new()
+		var badge: String = "[★ 달성!]" if achieved else "[%d/5]" % count
+		set_title.text = "T%d %s %s — %s" % [tier_id, String(sdef["name"]), badge, String(sdef["desc"])]
+		set_title.add_theme_font_size_override("font_size", 14)
+		set_title.add_theme_color_override("font_color", Color("#86efac") if achieved else Color("#fcd34d"))
+		set_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sv.add_child(set_title)
+
+		var tier_prizes: Array[String] = PrizeCatalog.get_native_prizes_for_tier(tier_id)
+		for pid in tier_prizes:
+			var pdef: Dictionary = PrizeCatalog.PRIZES[pid]
+			var discovered: bool = IncrementalState.trophy_collection.has(pid)
+			var row_lbl := Label.new()
+			if discovered:
+				var entry: Dictionary = IncrementalState.trophy_collection[pid]
+				var best_v: String = String(entry.get("best_variant", "normal"))
+				var v_kor: String = "홀로" if best_v == "holo" else ("골드" if best_v == "gold" else "일반")
+				var mult: float = float(PrizeCatalog.VARIANT_MULTS.get(best_v, 1.0))
+				var cps_val: float = float(pdef["base_cps"]) * mult
+				row_lbl.text = "  └─ ★ %s [%s · %d회] | +%.1f/s | %s" % [
+					String(pdef["name"]),
+					v_kor,
+					int(entry.get("count", 1)),
+					cps_val,
+					String(pdef["buff_label"]),
+				]
+				row_lbl.add_theme_color_override("font_color", Color("#fde047") if best_v != "normal" else Color("#f5f5f4"))
+			else:
+				row_lbl.text = "  └─ [미발견] %s | 패시브: %s" % [String(pdef["name"]), String(pdef["buff_label"])]
+				row_lbl.add_theme_color_override("font_color", Color("#78716c"))
+			row_lbl.add_theme_font_size_override("font_size", 13)
+			row_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			sv.add_child(row_lbl)
 
 
 func _show_shift_summary(summary: Dictionary) -> void:

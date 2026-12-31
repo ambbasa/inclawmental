@@ -14,7 +14,8 @@ func _initialize() -> void:
 	_save = root.get_node("SaveManager")
 	for t: String in [
 		"test_all_scripts_compile",
-		"test_prize_catalog_glbs_exist",
+		"test_prize_catalog_and_procedural_meshes",
+		"test_step1_clockwork_catalog_buffs_sets_and_pity",
 		"test_upgrade_tree_integrity",
 		"test_overload_torque_threshold",
 		"test_shift_loop_and_combo_refund",
@@ -64,6 +65,7 @@ func test_all_scripts_compile() -> bool:
 		"res://scripts/stages/ClawPhysicsRig.gd",
 		"res://scripts/stages/ClawPrizeSpawner.gd",
 		"res://scripts/stages/ClawStage.gd",
+		"res://scripts/stages/PrizeMeshFactory.gd",
 		"res://scripts/stages/TrophyShelf3D.gd",
 		"res://scripts/stages/AutoClawController.gd",
 		"res://scripts/ui/IncrementalHUD.gd",
@@ -75,12 +77,15 @@ func test_all_scripts_compile() -> bool:
 	return true
 
 
-func test_prize_catalog_glbs_exist() -> bool:
-	assert_eq(PrizeCatalog.PRIZES.size(), 13, "13 total 3D figurines in catalog")
+func test_prize_catalog_and_procedural_meshes() -> bool:
+	assert_eq(PrizeCatalog.PRIZES.size(), 15, "15 total clockwork curios in catalog")
+	assert_eq(PrizeCatalog.get_native_prizes_for_tier(1).size(), 5, "5 native T1 curios")
+	assert_eq(PrizeCatalog.get_native_prizes_for_tier(2).size(), 5, "5 native T2 curios")
+	assert_eq(PrizeCatalog.get_native_prizes_for_tier(3).size(), 5, "5 native T3 curios")
 	for pid in PrizeCatalog.PRIZES.keys():
-		var p: Dictionary = PrizeCatalog.PRIZES[pid]
-		var glb: String = String(p.get("glb", ""))
-		assert_true(ResourceLoader.exists(glb), "glb exists: " + glb)
+		var node: Node3D = PrizeMeshFactory.build_prize_mesh(String(pid), "normal")
+		assert_true(node != null and node.get_child_count() > 0, "procedural mesh built for " + String(pid))
+		node.free()
 	return true
 
 
@@ -123,7 +128,7 @@ func test_shift_loop_and_combo_refund() -> bool:
 	# 3 consecutive captures -> refunds +1 energy
 	for _i in range(3):
 		assert_true(_inc.consume_energy_for_drop(), "consume energy")
-		_inc.on_capsule_extracted("hero_warrior", "capsule_standard", 0.45)
+		_inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45)
 	assert_eq(_inc.energy_left, 10, "3 drops - 3 + 1 refund = 10")
 	return true
 
@@ -131,7 +136,7 @@ func test_shift_loop_and_combo_refund() -> bool:
 func test_trophy_shelf_passive_cps() -> bool:
 	_inc.reset_fresh()
 	assert_eq(_inc.get_passive_cps(), 0.0, "initial passive CPS is 0")
-	var r1: Dictionary = _inc.on_capsule_extracted("hero_warrior", "capsule_standard", 0.45)
+	var r1: Dictionary = _inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45)
 	assert_true(bool(r1["is_new_trophy"]), "first warrior discovered")
 	assert_true(_inc.get_passive_cps() > 0.0, "passive CPS > 0 after trophy discovered")
 	assert_eq(_inc.displayed_trophies.size(), 1, "1 trophy on 3D shelf")
@@ -217,9 +222,9 @@ func test_phase2_stack_nudge_and_avalanche() -> bool:
 	assert_eq(_inc.get_avalanche_mult(3), 2.5, "avalanche 3 -> 2.5x")
 	assert_eq(_inc.get_avalanche_mult(4), 4.0, "avalanche 4 -> 4.0x")
 
-	var r1: Dictionary = _inc.on_capsule_extracted("hero_warrior", "plush_box", 0.52)
-	var r2: Dictionary = _inc.on_capsule_extracted("hero_warrior", "plush_box", 0.52)
-	var r3: Dictionary = _inc.on_capsule_extracted("hero_warrior", "plush_box", 0.52)
+	var r1: Dictionary = _inc.on_capsule_extracted("brass_gear", "plush_box", 0.52)
+	var r2: Dictionary = _inc.on_capsule_extracted("brass_gear", "plush_box", 0.52)
+	var r3: Dictionary = _inc.on_capsule_extracted("brass_gear", "plush_box", 0.52)
 	assert_eq(int(r1["avalanche_count"]), 1, "1st capture avalanche_count=1")
 	assert_eq(int(r2["avalanche_count"]), 2, "2nd rapid capture avalanche_count=2")
 	assert_eq(float(r2["avalanche_mult"]), 1.5, "2nd rapid capture mult=1.5")
@@ -242,7 +247,7 @@ func test_phase3_prestige_and_specialty_shells() -> bool:
 	assert_true(not _inc.can_prestige(), "cannot prestige at start")
 
 	# Discover trophy & earn > 500 run_coins
-	_inc.on_capsule_extracted("hero_warrior", "gold_bullion", 1.85)
+	_inc.on_capsule_extracted("brass_gear", "gold_bullion", 1.85)
 	_inc.coins = 2000.0
 	_inc.run_coins = 2000.0
 	_inc.buy_upgrade("motor_torque")
@@ -254,7 +259,7 @@ func test_phase3_prestige_and_specialty_shells() -> bool:
 	assert_eq(_inc.prestige_count, 1, "prestige_count incremented to 1")
 	assert_eq(_inc.golden_tokens, pend, "golden_tokens credited")
 	assert_eq(_inc.get_upgrade_level("motor_torque"), 0, "regular upgrades reset on prestige")
-	assert_true(_inc.trophy_collection.has("hero_warrior"), "trophy collection preserved on prestige")
+	assert_true(_inc.trophy_collection.has("brass_gear"), "trophy collection preserved on prestige")
 
 	# Buy permanent prestige upgrades
 	var mult0: float = _inc.get_coin_payout_mult()
@@ -281,5 +286,77 @@ func test_phase3_prestige_and_specialty_shells() -> bool:
 	_inc.from_dict(snap)
 	assert_eq(_inc.prestige_count, 1, "restored prestige_count")
 	assert_eq(_inc.get_prestige_level("prestige_golden_payout"), 1, "restored prestige_levels")
+	_save.clear_save()
+	return true
+
+func test_step1_clockwork_catalog_buffs_sets_and_pity() -> bool:
+	_inc.reset_fresh()
+
+	# Verify all 7 trophy buff types are wired
+	var mag0: float = _inc.get_magnet_radius_mult()
+	var fric0: float = _inc.get_prong_friction_mult()
+	var cap0: float = _inc.get_lift_capacity_kg()
+	var spd0: float = _inc.get_gantry_speed_mult()
+	var coin0: float = _inc.get_coin_payout_mult()
+	var av0: float = _inc.get_avalanche_window()
+
+	# Expand shelf slots so all 5 T1 trophies display simultaneously
+	_inc.coins = 5000.0
+	_inc.buy_upgrade("trophy_shelf_slots")
+	# Unlock prizes carrying magnet_pct (clockwork_cat), friction_pct (velvet_duck), torque_pct (brass_gear), speed_pct (pocket_compass), coin_pct (vintage_dice)
+	_inc.on_capsule_extracted("clockwork_cat", "capsule_standard", 0.45)
+	assert_true(_inc.get_magnet_radius_mult() > mag0, "magnet_pct trophy buff wired")
+	_inc.on_capsule_extracted("velvet_duck", "capsule_standard", 0.45)
+	assert_true(_inc.get_prong_friction_mult() > fric0, "friction_pct trophy buff wired")
+	_inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45)
+	assert_true(_inc.get_lift_capacity_kg() > cap0, "torque_pct trophy buff wired")
+	_inc.on_capsule_extracted("pocket_compass", "capsule_standard", 0.45)
+	assert_true(_inc.get_gantry_speed_mult() > spd0, "speed_pct trophy buff wired")
+	_inc.on_capsule_extracted("vintage_dice", "capsule_standard", 0.45)
+	assert_true(_inc.get_coin_payout_mult() > coin0, "coin_pct trophy buff wired")
+
+	# All 5 T1 prizes discovered -> T1 Set Bonus active (+15% lift & +15% nudge radius)
+	assert_eq(_inc.get_tier_discovery_count(1), 5, "5/5 T1 prizes discovered")
+	assert_true(_inc.has_tier_set_bonus(1), "T1 5/5 set bonus active")
+	assert_true(_inc.get_nudge_radius() > 0.72 * 1.10, "T1 set bonus boosts nudge radius")
+
+	# Discover all 5 T2 prizes -> T2 Set Bonus active (+0.8s avalanche window)
+	for pid in PrizeCatalog.get_native_prizes_for_tier(2):
+		_inc.on_capsule_extracted(pid, "capsule_standard", 0.45)
+	assert_true(_inc.has_tier_set_bonus(2), "T2 5/5 set bonus active")
+	assert_true(_inc.get_avalanche_window() >= av0 + 0.79, "T2 set bonus extends avalanche window by +0.8s")
+
+	# Discover all 5 T3 prizes -> T3 Set Bonus active (x1.35 coins & +2 prestige tokens)
+	var coin_before_t3: float = _inc.get_coin_payout_mult()
+	for pid in PrizeCatalog.get_native_prizes_for_tier(3):
+		_inc.on_capsule_extracted(pid, "capsule_standard", 0.45)
+	assert_true(_inc.has_tier_set_bonus(3), "T3 5/5 set bonus active")
+	assert_true(_inc.get_coin_payout_mult() > coin_before_t3 * 1.30, "T3 set bonus x1.35 coin payout")
+	_inc.run_coins = 500.0
+	assert_true(_inc.get_pending_prestige_tokens() >= 3, "T3 set bonus adds +2 prestige tokens")
+
+	# 30-grab Pity test: set pity_counter to 29 -> next extraction must be gold or holo and reset counter to 0
+	_inc.pity_counter = _inc.PITY_THRESHOLD - 1
+	var pity_res: Dictionary = _inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45)
+	var pv: String = String(pity_res.get("variant", "normal"))
+	assert_true(pv == "gold" or pv == "holo", "30th grab pity guarantees gold or holo")
+	assert_eq(_inc.pity_counter, 0, "pity_counter resets to 0 after gold/holo pull")
+
+	# Legacy save migration test
+	var legacy_save: Dictionary = {
+		"coins": 123.0,
+		"trophy_collection": {
+			"hero_warrior": {"count": 2, "best_variant": "gold"},
+			"boss_shred_roller": {"count": 1, "best_variant": "holo"},
+		},
+		"displayed_trophies": ["hero_warrior", "boss_shred_roller"],
+		"pity_counter": 17,
+	}
+	_inc.reset_fresh()
+	_inc.from_dict(legacy_save)
+	assert_true(_inc.trophy_collection.has("brass_gear"), "legacy hero_warrior migrated to brass_gear")
+	assert_true(_inc.trophy_collection.has("astral_clock"), "legacy boss_shred_roller migrated to astral_clock")
+	assert_eq(String(_inc.trophy_collection["brass_gear"]["best_variant"]), "gold", "migrated variant preserved")
+	assert_eq(_inc.pity_counter, 17, "pity_counter restored from save")
 	_save.clear_save()
 	return true

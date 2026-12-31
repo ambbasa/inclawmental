@@ -44,6 +44,8 @@ var auto_claw_enabled: bool = false
 # Avalanche cascade combo state
 var avalanche_count: int = 0
 var avalanche_timer: float = 0.0
+var pity_counter: int = 0
+const PITY_THRESHOLD: int = 30
 
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
@@ -187,7 +189,8 @@ func get_pending_prestige_tokens() -> int:
 		return 0
 	var base_tokens: int = int(floor(sqrt(run_coins / 500.0)))
 	var dex_bonus: int = int(trophy_collection.size() / 4)
-	return maxi(1, base_tokens + dex_bonus)
+	var royal_bonus: int = 2 if has_tier_set_bonus(3) else 0
+	return maxi(1, base_tokens + dex_bonus + royal_bonus)
 
 
 func can_prestige() -> bool:
@@ -263,9 +266,35 @@ func get_prestige_payout_mult() -> float:
 	return 1.0 + float(get_prestige_level("prestige_golden_payout")) * 0.50
 
 
+func get_tier_discovery_count(tier_id: int) -> int:
+	var count: int = 0
+	for pid in PrizeCatalog.get_native_prizes_for_tier(tier_id):
+		if trophy_collection.has(pid):
+			count += 1
+	return count
+
+
+func has_tier_set_bonus(tier_id: int) -> bool:
+	var native: Array[String] = PrizeCatalog.get_native_prizes_for_tier(tier_id)
+	return native.size() > 0 and get_tier_discovery_count(tier_id) >= native.size()
+
+
+func get_magnet_radius_mult() -> float:
+	return 1.0 + _get_trophy_buff_total("magnet_pct")
+
+
+func get_prong_friction_mult() -> float:
+	return 1.0 + _get_trophy_buff_total("friction_pct")
+
+
+func get_avalanche_window() -> float:
+	return 2.8 + (0.8 if has_tier_set_bonus(2) else 0.0)
+
+
 func get_lift_capacity_kg() -> float:
 	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55 + float(get_prestige_level("prestige_titan_winch")) * 0.45
-	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct")
+	var set_bonus: float = 0.15 if has_tier_set_bonus(1) else 0.0
+	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct") + set_bonus
 	return base_kg * trophy_bonus
 
 
@@ -296,7 +325,8 @@ func get_chute_bouncer_mult() -> float:
 func get_coin_payout_mult() -> float:
 	var upg: float = 1.0 + float(get_upgrade_level("coin_multiplier")) * 0.25
 	var trophy: float = 1.0 + _get_trophy_buff_total("coin_pct")
-	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult()
+	var royal_mult: float = 1.35 if has_tier_set_bonus(3) else 1.0
+	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult
 
 
 func get_trophy_shelf_capacity() -> int:
@@ -342,7 +372,8 @@ func get_nudge_impulse_strength() -> float:
 
 
 func get_nudge_radius() -> float:
-	return 0.88 + float(get_prestige_level("prestige_shockwave_nudge")) * 0.25
+	var base_r: float = 0.88 + float(get_prestige_level("prestige_shockwave_nudge")) * 0.25
+	return base_r * (1.15 if has_tier_set_bonus(1) else 1.0)
 
 
 func get_rare_variant_bonus() -> float:
@@ -375,27 +406,36 @@ func consume_energy_for_drop() -> bool:
 
 
 func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: float) -> Dictionary:
-	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, PrizeCatalog.PRIZES["hero_warrior"])
+	prize_id = PrizeCatalog.migrate_prize_id(prize_id)
+	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, PrizeCatalog.PRIZES["brass_gear"])
 	var sdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(shell_key, PrizeCatalog.CAPSULE_PHYSICS["capsule_standard"])
 	var tdef: Dictionary = CabinetTierData.get_tier(current_tier)
 
-	# Roll color variant (normal / gold 8% / holo 2% + prestige_lucky_prism bonus)
+	# Roll color variant (normal / gold / holo + 30-pull guaranteed gold+ Pity)
 	var bonus_p: float = get_rare_variant_bonus()
 	var holo_cut: float = 0.02 + bonus_p * 0.35
 	var gold_cut: float = 0.10 + bonus_p
 	var vroll: float = rng.randf()
 	var variant: String = "normal"
-	if vroll < holo_cut:
+	var pity_triggered: bool = false
+	if pity_counter >= PITY_THRESHOLD - 1:
+		variant = "holo" if vroll < 0.25 else "gold"
+		pity_triggered = true
+	elif vroll < holo_cut:
 		variant = "holo"
 	elif vroll < gold_cut:
 		variant = "gold"
+	if variant == "normal":
+		pity_counter += 1
+	else:
+		pity_counter = 0
 
 	var vmult: float = float(PrizeCatalog.VARIANT_MULTS.get(variant, 1.0))
 	var base_c: float = float(pdef.get("base_coins", 12.0))
 	var shell_m: float = float(sdef.get("value_mult", 1.0))
 	var tier_m: float = float(tdef.get("value_scale", 1.0))
 	avalanche_count += 1
-	avalanche_timer = 2.8
+	avalanche_timer = get_avalanche_window()
 	var av_mult: float = get_avalanche_mult(avalanche_count)
 	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult)
 
@@ -404,7 +444,8 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	var tier_scrap: int = int(tdef.get("scrap_yield", 0))
 	if (tier_scrap > 0 or shell_key == "gold_bullion") and rng.randf() <= maxf(scrap_ch, 0.35):
 		var bonus_s: int = get_upgrade_level("scrap_extractor")
-		var trophy_s_mult: float = 1.0 + _get_trophy_buff_total("scrap_pct")
+		var t2_set: float = 0.25 if has_tier_set_bonus(2) else 0.0
+		var trophy_s_mult: float = 1.0 + _get_trophy_buff_total("scrap_pct") + t2_set
 		var base_s: int = maxi(1, tier_scrap) if shell_key == "gold_bullion" else tier_scrap
 		earned_scrap = maxi(1, int(roundf(float(base_s + bonus_s) * trophy_s_mult)))
 
@@ -620,6 +661,7 @@ func to_dict() -> Dictionary:
 		"upgrade_levels": upgrade_levels.duplicate(true),
 		"trophy_collection": trophy_collection.duplicate(true),
 		"auto_claw_enabled": auto_claw_enabled,
+		"pity_counter": pity_counter,
 	}
 
 
@@ -634,7 +676,20 @@ func from_dict(d: Dictionary) -> void:
 	prestige_levels = (d.get("prestige_levels", {}) as Dictionary).duplicate(true)
 	shift_number = maxi(1, int(d.get("shift_number", 1)))
 	upgrade_levels = (d.get("upgrade_levels", {}) as Dictionary).duplicate(true)
-	trophy_collection = (d.get("trophy_collection", {}) as Dictionary).duplicate(true)
+	trophy_collection.clear()
+	var raw_tc: Dictionary = d.get("trophy_collection", {}) as Dictionary
+	for old_pid in raw_tc.keys():
+		var new_pid: String = PrizeCatalog.migrate_prize_id(String(old_pid))
+		var rec: Dictionary = (raw_tc[old_pid] as Dictionary).duplicate(true)
+		if trophy_collection.has(new_pid):
+			var ex: Dictionary = trophy_collection[new_pid]
+			ex["count"] = int(ex.get("count", 0)) + int(rec.get("count", 0))
+			if _variant_rank(String(rec.get("best_variant", "normal"))) > _variant_rank(String(ex.get("best_variant", "normal"))):
+				ex["best_variant"] = rec.get("best_variant", "normal")
+			trophy_collection[new_pid] = ex
+		else:
+			trophy_collection[new_pid] = rec
+	pity_counter = clampi(int(d.get("pity_counter", 0)), 0, PITY_THRESHOLD - 1)
 	current_tier = int(d.get("current_tier", 1))
 	unlocked_tiers.clear()
 	var raw_tiers: Array = d.get("unlocked_tiers", [1])
