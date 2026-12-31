@@ -340,33 +340,48 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		bcs.shape = bsh
 		rb.add_child(bcs)
 
-		# Stylized semi-translucent colorful plush display box + top ribbon lid
+		# Collector-grade clear acrylic showcase box + dark walnut base plinth + thin antique-brass edge trim
 		var box_col: Color = cap_palette[idx % cap_palette.size()]
+		var base_mi := MeshInstance3D.new()
+		var base_mesh := BoxMesh.new()
+		base_mesh.size = Vector3(bsize.x * 0.96, 0.038, bsize.z * 0.96)
+		base_mi.mesh = base_mesh
+		base_mi.position = Vector3(0.0, -bsize.y * 0.5 + 0.019, 0.0)
+		var base_mat := StandardMaterial3D.new()
+		base_mat.albedo_color = Color(box_col.r * 0.55, box_col.g * 0.55, box_col.b * 0.55, 1.0)
+		base_mat.roughness = 0.36
+		base_mat.metallic = 0.16
+		base_mi.material_override = base_mat
+		base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(base_mi)
+
 		var box_mi := MeshInstance3D.new()
 		var box_mesh := BoxMesh.new()
-		box_mesh.size = bsize * 0.98
+		box_mesh.size = Vector3(bsize.x * 0.95, bsize.y * 0.86, bsize.z * 0.95)
 		box_mi.mesh = box_mesh
+		box_mi.position = Vector3(0.0, 0.018, 0.0)
 		var box_mat := StandardMaterial3D.new()
-		box_mat.albedo_color = Color(box_col.r, box_col.g, box_col.b, 0.42)
-		box_mat.roughness = 0.22
-		box_mat.metallic = 0.08
+		box_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.16)
+		box_mat.roughness = 0.06
+		box_mat.metallic = 0.10
 		box_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		box_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		box_mi.material_override = box_mat
 		box_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		rb.add_child(box_mi)
 
-		var lid_mi := MeshInstance3D.new()
-		var lid_mesh := BoxMesh.new()
-		lid_mesh.size = Vector3(bsize.x * 1.01, 0.032, bsize.z * 1.01)
-		lid_mi.mesh = lid_mesh
-		lid_mi.position = Vector3(0.0, bsize.y * 0.5 - 0.016, 0.0)
-		var lid_mat := StandardMaterial3D.new()
-		lid_mat.albedo_color = Color("#e8be66")
-		lid_mat.roughness = 0.26
-		lid_mat.metallic = 0.75
-		lid_mi.material_override = lid_mat
-		lid_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(lid_mi)
+		var rim_mi := MeshInstance3D.new()
+		var rim_mesh := BoxMesh.new()
+		rim_mesh.size = Vector3(bsize.x * 0.99, 0.014, bsize.z * 0.99)
+		rim_mi.mesh = rim_mesh
+		rim_mi.position = Vector3(0.0, bsize.y * 0.5 - 0.007, 0.0)
+		var rim_mat := StandardMaterial3D.new()
+		rim_mat.albedo_color = Color("#b58c42")
+		rim_mat.roughness = 0.28
+		rim_mat.metallic = 0.84
+		rim_mi.material_override = rim_mat
+		rim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(rim_mi)
 	else:
 		var cs := CollisionShape3D.new()
 		var ss := SphereShape3D.new()
@@ -402,9 +417,9 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 
 	var lod_node := _spawn_lod_figurine(String(udef["glb"]), hid, udef)
 	if lod_node != null:
-		var fig_scale: float = 0.24 if is_box else cap_r * 1.56
+		var fig_scale: float = 0.21 if is_box else cap_r * 1.56
 		lod_node.scale = Vector3.ONE * fig_scale
-		lod_node.position = Vector3(0.0, -0.50 * fig_scale, 0.0)
+		lod_node.position = Vector3(0.0, -0.10, 0.0) if is_box else Vector3(0.0, -0.50 * fig_scale, 0.0)
 		rb.add_child(lod_node)
 
 	var variant_pastel := {
@@ -519,7 +534,7 @@ func check_chute_captures() -> bool:
 			if bool(res["is_new_trophy"]):
 				msg += " [진열장 등록!]"
 			if bool(res["energy_refunded"]):
-				msg += " [⚡+1 환급]"
+				msg += " [EN+1 환급]"
 			var toast_col: Color = Color("#f472b6") if av_count >= 2 else (Color("#67e8f9") if is_special else Color("#fde047"))
 			EventBus.toast_requested.emit(msg, toast_col)
 	return any_captured

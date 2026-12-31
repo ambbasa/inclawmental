@@ -102,7 +102,7 @@ func _ready() -> void:
 	EventBus.claw_overload_triggered.connect(func(cm: float, cap: float, _pos: Vector3):
 		AudioManager.play_sfx("pulley_strain", -4.0, 0.92)
 		EventBus.camera_shake_requested.emit(0.18)
-		EventBus.toast_requested.emit("⚡ 중량 초과! (%.2fkg > 한계 %.2fkg) — 고토크 모터 개조 필요!" % [cm, cap], Color("#f87171"))
+		EventBus.toast_requested.emit("[경고] 중량 초과! (%.2fkg > 한계 %.2fkg) — 고토크 모터 개조 필요!" % [cm, cap], Color("#f87171"))
 	)
 	apply_profile(ProfileManager.profile)
 	_sync_claw_mods()

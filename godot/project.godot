@@ -53,4 +53,5 @@ jolt_physics_3d/simulation/position_steps.web=2
 [rendering]
 
 renderer/rendering_method.web="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
 textures/vram_compression/import_etc2_astc=true

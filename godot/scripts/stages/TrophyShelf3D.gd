@@ -12,7 +12,7 @@ var _rot_t: float = 0.0
 
 
 func _ready() -> void:
-	position = Vector3(2.15, 0.0, -0.15)
+	position = Vector3(2.65, 0.0, -0.35)
 	rotation_degrees.y = -22.0
 	_build_shelf_frame()
 	EventBus.trophy_discovered.connect(func(_pid: String, _v: String, _n: bool): rebuild_trophies())
@@ -37,15 +37,15 @@ func _build_shelf_frame() -> void:
 	add_child(_shelf_root)
 
 	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color("#181e28")
-	frame_mat.metallic = 0.65
-	frame_mat.roughness = 0.32
+	frame_mat.albedo_color = Color("#261911")
+	frame_mat.metallic = 0.14
+	frame_mat.roughness = 0.58
 
 	var led_mat := StandardMaterial3D.new()
-	led_mat.albedo_color = Color("#22d3ee")
+	led_mat.albedo_color = Color("#d4a84f")
 	led_mat.emission_enabled = true
-	led_mat.emission = Color("#22d3ee")
-	led_mat.emission_energy_multiplier = 1.8
+	led_mat.emission = Color("#f59e0b")
+	led_mat.emission_energy_multiplier = 0.95
 
 	# Backboard
 	var back := MeshInstance3D.new()
