@@ -61,7 +61,7 @@ func build_multimeshes() -> void:
 	var prof := ProfileManager.profile
 	var rad_seg := prof.capsule_radial_segments if prof != null else 12
 	var rings := prof.capsule_rings if prof != null else 6
-	var max_n: int = maxi(36, (prof.max_capsules if prof != null else 18) + 16)
+	var max_n: int = maxi(72, (prof.max_capsules if prof != null else 38) + 28)
 
 	var bot_mesh := _build_hollow_hemisphere_mesh(1.0, rad_seg, rings)
 	var bot_mat := StandardMaterial3D.new()
@@ -104,7 +104,7 @@ func build_multimeshes() -> void:
 	var brass_mat := StandardMaterial3D.new()
 	brass_mat.albedo_color = Color("#c89d4c"); brass_mat.roughness = 0.24; brass_mat.metallic = 0.88
 	loop_mesh.material = brass_mat
-	_ring_loop_mm = _make_mm("CapsuleBrassRingMM", loop_mesh, 8, false)
+	_ring_loop_mm = _make_mm("CapsuleBrassRingMM", loop_mesh, 32, false)
 
 	# Variant 3 visual: Hexagonal metallic equatorial band on capsule_metal_hex (keeps clear dome visible!)
 	var rib_mesh := TorusMesh.new()
@@ -113,7 +113,7 @@ func build_multimeshes() -> void:
 	var metal_mat := StandardMaterial3D.new()
 	metal_mat.albedo_color = Color("#b4bac6"); metal_mat.roughness = 0.22; metal_mat.metallic = 0.84
 	rib_mesh.material = metal_mat
-	_metal_rib_mm = _make_mm("CapsuleMetalHexMM", rib_mesh, 8, false)
+	_metal_rib_mm = _make_mm("CapsuleMetalHexMM", rib_mesh, 32, false)
 
 	# Variant 4 visual: Weighted brass ballast base on capsule_tumbler
 	var weight_mesh := CylinderMesh.new()
@@ -121,7 +121,7 @@ func build_multimeshes() -> void:
 	var weight_mat := StandardMaterial3D.new()
 	weight_mat.albedo_color = Color("#b88a56"); weight_mat.roughness = 0.28; weight_mat.metallic = 0.72
 	weight_mesh.material = weight_mat
-	_tumbler_weight_mm = _make_mm("CapsuleTumblerWeightMM", weight_mesh, 8, false)
+	_tumbler_weight_mm = _make_mm("CapsuleTumblerWeightMM", weight_mesh, 32, false)
 
 	# 1-draw soft radial contact shadow disc under resting capsules on the marble deck
 	var sh_quad := QuadMesh.new()
@@ -199,7 +199,7 @@ func respawn_bin_capsules() -> void:
 	_capsules.clear()
 
 	var prof := ProfileManager.profile
-	var total: int = prof.max_capsules if prof != null else 16
+	var total: int = maxi(38, prof.max_capsules if prof != null else 38)
 	var tier_id: int = IncrementalState.current_tier
 	var tdef: Dictionary = CabinetTierData.get_tier(tier_id)
 	var mass_scale: float = float(tdef.get("mass_scale", 1.0))
@@ -216,27 +216,40 @@ func respawn_bin_capsules() -> void:
 			box_variants.append(sk)
 		else:
 			cap_variants.append(sk)
-	# Guarantee at least 4 stackable boxes beside the chute + extra from stack_density upgrade
+	# Guarantee a full 2-3 layer box stack beside the chute (min 12 boxes) + 2 full layers of capsules (min 28)
 	var extra_boxes: int = IncrementalState.get_extra_stack_count()
-	while box_variants.size() < 4:
+	while box_variants.size() < 12:
 		box_variants.append("plush_box")
+	while cap_variants.size() < 28:
+		var fallback_sk: String = CabinetTierData.pick_shell_key(tier_id, IncrementalState.rng)
+		if fallback_sk in ["plush_box", "gold_bullion"]:
+			fallback_sk = "capsule_standard"
+		cap_variants.append(fallback_sk)
 	for _e in range(extra_boxes):
 		box_variants.append("plush_box")
 
 	var prio_map: Dictionary = {"capsule_metal_hex": 0, "capsule_tumbler": 1, "bouncy_orb": 2, "capsule_ring": 3, "capsule_standard": 4}
 	cap_variants.sort_custom(func(a: String, b: String) -> bool: return int(prio_map.get(a, 3)) < int(prio_map.get(b, 3)))
 
-	# 1) Spawn round capsules in the main bin area (avoiding the chute & box stack mound)
+	# 1) Spawn round capsules in 2+ dense stacked layers across the main bin (avoiding chute & box pyramid)
+	var cap_layer_slots: Array[Vector2] = [
+		# Back row 1 (z = -0.76)
+		Vector2(-0.80, -0.76), Vector2(-0.40, -0.76), Vector2(0.00, -0.76), Vector2(0.40, -0.76), Vector2(0.80, -0.76),
+		# Back row 2 (z = -0.36)
+		Vector2(-0.80, -0.36), Vector2(-0.40, -0.36), Vector2(0.00, -0.36), Vector2(0.40, -0.36), Vector2(0.80, -0.36),
+		# Front-right deck (right of chute box pyramid)
+		Vector2(0.48, 0.12), Vector2(0.84, 0.12),
+		Vector2(0.48, 0.56), Vector2(0.84, 0.56),
+	]
+	var slots_per_layer: int = cap_layer_slots.size()
 	for i in range(cap_variants.size()):
-		var col: int = i % 4
-		var row: int = (i / 4) % 3
-		var tier_layer: int = i / 12
-		var sx: float = -0.68 + float(col) * 0.48 + randf_range(-0.04, 0.04)
-		var sz: float = -0.74 + float(row) * 0.42 + randf_range(-0.04, 0.04)
-		if sx < 0.24 and sz > 0.04:
-			sx = 0.56 + randf_range(-0.20, 0.34)
-			sz = -0.10 + randf_range(-0.26, 0.58)
-		var pos := Vector3(sx, 0.23 + float(tier_layer) * 0.36 + randf_range(0.0, 0.05), sz)
+		var tier_layer: int = i / slots_per_layer
+		var base_xz: Vector2 = cap_layer_slots[i % slots_per_layer]
+		var stagger_x: float = 0.06 if (tier_layer % 2 == 1) else 0.0
+		var stagger_z: float = 0.05 if (tier_layer % 2 == 1) else 0.0
+		var sx: float = clampf(base_xz.x + stagger_x + randf_range(-0.03, 0.03), -0.88, 0.88)
+		var sz: float = clampf(base_xz.y + stagger_z + randf_range(-0.03, 0.03), -0.82, 0.78)
+		var pos := Vector3(sx, 0.22 + float(tier_layer) * 0.36 + randf_range(0.0, 0.03), sz)
 		_spawn_single_prize(i, cap_variants[i], pos, mass_scale, pool, native_pool)
 
 	# 2) Spawn stackable plush_box prizes in a 3-4 layer teetering pyramid right beside the chute lip!
