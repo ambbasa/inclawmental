@@ -30,6 +30,9 @@ var _drop_shadow_disc: MeshInstance3D
 var _drop_shadow_mat: ShaderMaterial
 var _clamp_ring: MeshInstance3D
 var _clamp_ring_t: float = 0.0
+var _nudge_ring: MeshInstance3D
+var _nudge_ring_t: float = 0.0
+var _nudge_ring_radius: float = 0.85
 var _console_stick: Node3D
 var _console_btn: MeshInstance3D
 var _console_btn_mat: StandardMaterial3D
@@ -54,16 +57,16 @@ func _init(stage: StageBase) -> void:
 
 
 func build_cabinet() -> void:
-	# Smooth warm cream-ivory Italian marble plinth with clear organic light-brown veins
-	var floor_mat := _make_mat(Color("#efe6d6"), 0.22, 0.04)
+	# Warm travertine-cream Italian marble plinth (balanced albedo/roughness to prevent white blowout)
+	var floor_mat := _make_mat(Color("#c9ba9e"), 0.44, 0.04)
 	floor_mat.albedo_texture = _build_inlaid_marble_floor_tex()
 	floor_mat.uv1_triplanar = true
 	floor_mat.uv1_world_triplanar = true
 	floor_mat.uv1_scale = Vector3(0.46, 0.74, 0.46)
 	var allow_cc := ProfileManager != null and ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
 	floor_mat.clearcoat_enabled = allow_cc
-	floor_mat.clearcoat = 0.42 if allow_cc else 0.0
-	floor_mat.clearcoat_roughness = 0.16
+	floor_mat.clearcoat = 0.18 if allow_cc else 0.0
+	floor_mat.clearcoat_roughness = 0.26
 
 	_mount_stage_glb("res://assets/stage_modular/claw_cabinet_blueprint.glb", Vector3.ZERO, Vector3.ONE)
 
@@ -282,7 +285,7 @@ func build_gantry_and_console() -> void:
 	_interior_light = OmniLight3D.new()
 	_interior_light.position = Vector3(0.0, 2.55, 0.12)
 	_interior_light.light_color = Color("#fff0d4")
-	_interior_light.light_energy = 2.35
+	_interior_light.light_energy = 1.75
 	_interior_light.omni_range = 5.6
 	_interior_light.shadow_enabled = false
 	_stage.add_child(_interior_light)
@@ -378,6 +381,16 @@ void fragment() {
 	_clamp_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_clamp_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_clamp_ring)
+
+	_nudge_ring = MeshInstance3D.new()
+	var nrm := TorusMesh.new()
+	nrm.inner_radius = 0.86; nrm.outer_radius = 1.00; nrm.rings = 24; nrm.ring_segments = 6
+	_nudge_ring.mesh = nrm
+	_nudge_ring.material_override = _make_emissive_mat(Color("#38bdf8"), Color("#0ea5e9"), 2.6)
+	_nudge_ring.visible = false
+	_nudge_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_nudge_ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_stage.add_child(_nudge_ring)
 
 	# Interactive front arcade joystick (mirror-chrome shaft + glossy crimson ball top)
 	_console_stick = Node3D.new()
@@ -498,6 +511,21 @@ func trigger_clamp_fx(hub_pos: Vector3) -> void:
 		_light_pool.pulse(fx_p, Color("#ffd86b"), 4.6, 3.8, 0.30, 2)
 	if _particle_pool != null:
 		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#ffe29a"), 24, 4.4, 0.36)
+
+
+func trigger_nudge_fx(origin: Vector3, radius: float) -> void:
+	_nudge_ring_t = 0.36
+	_nudge_ring_radius = maxf(0.55, radius)
+	if _nudge_ring != null:
+		_nudge_ring.position = _stage.to_local(origin) + Vector3(0.0, 0.05, 0.0)
+		_nudge_ring.scale = Vector3(0.25, 1.0, 0.25)
+		_nudge_ring.visible = true
+	_ensure_fx_pools()
+	var local_p := _stage.to_local(origin)
+	if _light_pool != null:
+		_light_pool.pulse(local_p, Color("#38bdf8"), 4.2, radius * 2.4, 0.28, 2)
+	if _particle_pool != null:
+		_particle_pool.burst_sparks(local_p, Vector3.UP, Color("#7dd3fc"), 22, 4.8, 0.34)
 
 
 func trigger_capture_fx() -> void:
@@ -624,16 +652,36 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 				if _light_pool != null:
 					_light_pool.pulse(wire_p, Color("#38bdf8"), 2.0, 2.2, 0.16, 1)
 
-		# Ground donut rings stay permanently hidden (arcade spatial aiming; laser beam only)
+		# Crisp raycast-projected 3D spatial aiming ring on deck/stack height (amber -> emerald on CoM lock)
 		_reticle_ring.visible = false
 		if _com_lock_ring != null:
-			_com_lock_ring.visible = false
+			_com_lock_ring.visible = aiming
+			if aiming:
+				_com_lock_ring.position = Vector3(claw_hub.position.x, surface_y + 0.015, claw_hub.position.z)
+				var pulse: float = 1.0 + 0.07 * sin(Time.get_ticks_msec() * 0.008)
+				_com_lock_ring.scale = Vector3(pulse, 1.0, pulse)
+				if _com_lock_mat != null:
+					if com_locked:
+						_com_lock_mat.albedo_color = Color(0.20, 0.90, 0.55, 0.62)
+						_com_lock_mat.emission = Color("#34d399")
+						_com_lock_mat.emission_energy_multiplier = 1.7
+					else:
+						_com_lock_mat.albedo_color = Color(0.96, 0.65, 0.14, 0.42)
+						_com_lock_mat.emission = Color("#f59e0b")
+						_com_lock_mat.emission_energy_multiplier = 1.1
 
 	if _clamp_ring_t > 0.0:
 		_clamp_ring_t = maxf(0.0, _clamp_ring_t - delta)
 		var p := 1.0 - (_clamp_ring_t / 0.38)
 		_clamp_ring.scale = Vector3.ONE * lerpf(0.85, 2.35, p)
 		_clamp_ring.visible = (_clamp_ring_t > 0.0)
+
+	if _nudge_ring_t > 0.0 and _nudge_ring != null:
+		_nudge_ring_t = maxf(0.0, _nudge_ring_t - delta)
+		var np := 1.0 - (_nudge_ring_t / 0.36)
+		var nr := lerpf(0.22, _nudge_ring_radius, np)
+		_nudge_ring.scale = Vector3(nr, 1.0, nr)
+		_nudge_ring.visible = (_nudge_ring_t > 0.0)
 
 	if _console_led_mat != null:
 		var show_timer := turn_timer_active and state == 0 and IncrementalState.energy_left > 0

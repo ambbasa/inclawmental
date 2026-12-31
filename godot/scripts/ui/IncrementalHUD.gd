@@ -13,6 +13,7 @@ var _top_bar: PanelContainer
 var _top_outer: VBoxContainer
 var _top_row1: HBoxContainer
 var _top_row2: HBoxContainer
+var _title_lbl: Label
 var _lbl_coins: Label
 var _lbl_scrap: Label
 var _lbl_tokens: Label
@@ -90,6 +91,9 @@ func _ready() -> void:
 		_show_toast("★ 점포 확장 #%d 완료! 황금 토큰 +%d 획득!" % [p_count, tokens], Color("#fde047"))
 		_spawn_floating_popup("★ 점포 확장 #%d! 토큰 +%d" % [p_count, tokens], Color("#fde047"), 26)
 	)
+	EventBus.claw_overload_triggered.connect(func(cm: float, cap: float, _pos: Vector3):
+		_spawn_floating_popup("인양력 부족! %.2fkg > %.2fkg" % [cm, cap], Color("#fb923c"), 20)
+	)
 	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
@@ -105,10 +109,15 @@ func _process(delta: float) -> void:
 
 	# Update Live Avalanche Combo Meter
 	if _avalanche_panel != null:
-		if IncrementalState.avalanche_count >= 2 and IncrementalState.avalanche_timer > 0.0:
+		if IncrementalState.avalanche_count >= 1 and IncrementalState.avalanche_timer > 0.0:
 			_avalanche_panel.visible = true
-			var mult: float = IncrementalState.get_avalanche_mult(IncrementalState.avalanche_count)
-			_avalanche_lbl.text = "★ AVALANCHE x%.1f (%d연쇄!)" % [mult, IncrementalState.avalanche_count]
+			if IncrementalState.avalanche_count >= 2:
+				var mult: float = IncrementalState.get_avalanche_mult(IncrementalState.avalanche_count)
+				_avalanche_lbl.text = "★ AVALANCHE x%.1f (%d연쇄!)" % [mult, IncrementalState.avalanche_count]
+				_avalanche_lbl.add_theme_color_override("font_color", Color("#fbcfe8"))
+			else:
+				_avalanche_lbl.text = "연쇄 대기 (%.1fs) — 1개 더 낙하 시 x1.5!" % IncrementalState.avalanche_timer
+				_avalanche_lbl.add_theme_color_override("font_color", Color("#fde68a"))
 			_avalanche_bar.value = clampf(IncrementalState.avalanche_timer / 2.8, 0.0, 1.0) * 100.0
 		else:
 			_avalanche_panel.visible = false
@@ -185,11 +194,11 @@ func _build_top_bar() -> void:
 	_top_row1.add_theme_constant_override("separation", 12)
 	_top_outer.add_child(_top_row1)
 
-	var title := Label.new()
-	title.text = "inCLAWmental"
-	title.add_theme_font_size_override("font_size", 19)
-	title.add_theme_color_override("font_color", Color("#fcd34d"))
-	_top_row1.add_child(title)
+	_title_lbl = Label.new()
+	_title_lbl.text = "inCLAWmental"
+	_title_lbl.add_theme_font_size_override("font_size", 19)
+	_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+	_top_row1.add_child(_title_lbl)
 
 	_lbl_coins = Label.new()
 	_lbl_coins.add_theme_font_size_override("font_size", 17)
@@ -619,6 +628,21 @@ func _apply_responsive_layout() -> void:
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
 	var is_portrait: bool = vp.y > vp.x
+	var is_narrow: bool = vp.x < 780.0
+	if _title_lbl != null:
+		_title_lbl.visible = not is_narrow
+	if _top_row1 != null:
+		_top_row1.add_theme_constant_override("separation", 8 if is_narrow else 12)
+	var f_main: int = 14 if is_narrow else 17
+	var f_sub: int = 13 if is_narrow else 15
+	if _lbl_coins != null:
+		_lbl_coins.add_theme_font_size_override("font_size", f_main)
+		_lbl_scrap.add_theme_font_size_override("font_size", f_sub)
+		_lbl_tokens.add_theme_font_size_override("font_size", f_sub)
+		_lbl_energy.add_theme_font_size_override("font_size", f_sub)
+		_lbl_capacity.add_theme_font_size_override("font_size", 12 if is_narrow else 14)
+		_lbl_trophies.add_theme_font_size_override("font_size", 12 if is_narrow else 14)
+
 	var mod_w: float = minf(vp.x - 24.0, 800.0)
 	var mod_h: float = minf(vp.y - 140.0, 580.0)
 	_upgrade_modal.offset_left = -mod_w * 0.5
@@ -875,10 +899,11 @@ func _refresh_hud() -> void:
 	if _btn_prestige != null:
 		var pend: int = IncrementalState.get_pending_prestige_tokens()
 		if pend > 0:
-			_btn_prestige.text = "확장 +%d!" % pend
+			_btn_prestige.text = "★ 확장 +%d [P]" % pend
 			_style_arcade_btn(_btn_prestige, Color("#701a75"), Color("#fde047"), Color("#fde047"), 14)
 		else:
-			_btn_prestige.text = "확장 [P]"
+			var pct: int = clampi(int(floor((IncrementalState.run_coins / 500.0) * 100.0)), 0, 99)
+			_btn_prestige.text = "확장 %d%%" % pct
 			_style_arcade_btn(_btn_prestige, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
 
 	if IncrementalState.get_upgrade_level("auto_claw_ai") <= 0:

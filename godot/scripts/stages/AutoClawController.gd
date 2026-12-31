@@ -64,8 +64,10 @@ func _pick_best_target() -> void:
 			continue
 		var mass: float = float(entry.get("mass", 0.5))
 		var pdef: Dictionary = PrizeCatalog.PRIZES.get(String(entry.get("prize_id", "")), {})
-		var val: float = float(pdef.get("base_coins", 10.0))
-		var liftable_mult: float = 1.0 if mass <= cap_kg else 0.15
+		var skey: String = String(entry.get("shell_key", "capsule_standard"))
+		var sdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(skey, {})
+		var val: float = float(pdef.get("base_coins", 10.0)) * float(sdef.get("value_mult", 1.0))
+		var liftable_mult: float = 1.0 if mass <= cap_kg * 1.05 else 0.04
 		var score: float = val * liftable_mult
 		if score > best_score:
 			best_score = score

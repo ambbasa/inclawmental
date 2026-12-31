@@ -99,6 +99,13 @@ func _ready() -> void:
 	EventBus.cabinet_tier_changed.connect(func(_t: int):
 		spawner.respawn_bin_capsules()
 	)
+	EventBus.prestige_completed.connect(func(_p_count: int, _tokens: int):
+		_nudge_mode = false
+		_carrying_prize = false
+		_sync_claw_mods()
+		spawner.respawn_bin_capsules()
+		reset_turn_timer()
+	)
 	EventBus.claw_overload_triggered.connect(func(cm: float, cap: float, _pos: Vector3):
 		AudioManager.play_sfx("pulley_strain", -4.0, 0.92)
 		EventBus.camera_shake_requested.emit(0.18)
@@ -311,6 +318,7 @@ func _execute_nudge_strike() -> void:
 	var hit_n: int = spawner.apply_nudge_impulse(origin, strength, radius)
 	if visuals != null and physics_rig != null and physics_rig.claw_hub != null:
 		visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
+		visuals.trigger_nudge_fx(origin, radius)
 	var big_shove: bool = hit_n >= 2
 	FeedbackBus.trigger("large" if big_shove else "medium", origin, {
 		"sfx": "anvil_strike",

@@ -343,56 +343,115 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		rb.add_child(bcs)
 
 		var is_bullion: bool = (pkey == "gold_bullion")
-		# Collector-grade clear acrylic showcase box (or gleaming metallic gold bullion ingot)
-		var box_col: Color = Color("#fbbf24") if is_bullion else cap_palette[idx % cap_palette.size()]
-		var base_mi := MeshInstance3D.new()
-		var base_mesh := BoxMesh.new()
-		base_mesh.size = Vector3(bsize.x * 0.97, 0.068 if is_bullion else 0.038, bsize.z * 0.97)
-		base_mi.mesh = base_mesh
-		base_mi.position = Vector3(0.0, -bsize.y * 0.5 + (0.034 if is_bullion else 0.019), 0.0)
-		var base_mat := StandardMaterial3D.new()
 		if is_bullion:
-			base_mat.albedo_color = Color("#f59e0b")
-			base_mat.roughness = 0.18
-			base_mat.metallic = 0.92
-			base_mat.emission_enabled = true
-			base_mat.emission = Color("#b45309")
-			base_mat.emission_energy_multiplier = 0.45
+			# Gleaming stepped solid 24K gold bullion ingot (instantly distinct from acrylic boxes)
+			var gold_mat := StandardMaterial3D.new()
+			gold_mat.albedo_color = Color("#f5b82e")
+			gold_mat.roughness = 0.18
+			gold_mat.metallic = 0.95
+			gold_mat.emission_enabled = true
+			gold_mat.emission = Color("#b45309")
+			gold_mat.emission_energy_multiplier = 0.35
+
+			var lower_ingot := MeshInstance3D.new()
+			var lm := BoxMesh.new()
+			lm.size = Vector3(bsize.x * 0.98, bsize.y * 0.54, bsize.z * 0.98)
+			lower_ingot.mesh = lm
+			lower_ingot.position = Vector3(0.0, -bsize.y * 0.23, 0.0)
+			lower_ingot.material_override = gold_mat
+			lower_ingot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(lower_ingot)
+
+			var upper_ingot := MeshInstance3D.new()
+			var um := BoxMesh.new()
+			um.size = Vector3(bsize.x * 0.82, bsize.y * 0.44, bsize.z * 0.78)
+			upper_ingot.mesh = um
+			upper_ingot.position = Vector3(0.0, bsize.y * 0.24, 0.0)
+			upper_ingot.material_override = gold_mat
+			upper_ingot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(upper_ingot)
+
+			var stamp_mi := MeshInstance3D.new()
+			var sm_b := BoxMesh.new()
+			sm_b.size = Vector3(bsize.x * 0.56, 0.014, bsize.z * 0.44)
+			stamp_mi.mesh = sm_b
+			stamp_mi.position = Vector3(0.0, bsize.y * 0.47, 0.0)
+			var stamp_mat := StandardMaterial3D.new()
+			stamp_mat.albedo_color = Color("#fef08a")
+			stamp_mat.roughness = 0.14
+			stamp_mat.metallic = 0.98
+			stamp_mat.emission_enabled = true
+			stamp_mat.emission = Color("#fde047")
+			stamp_mat.emission_energy_multiplier = 0.55
+			stamp_mi.material_override = stamp_mat
+			stamp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(stamp_mi)
 		else:
-			base_mat.albedo_color = Color(box_col.r * 0.55, box_col.g * 0.55, box_col.b * 0.55, 1.0)
-			base_mat.roughness = 0.36
-			base_mat.metallic = 0.16
-		base_mi.material_override = base_mat
-		base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(base_mi)
+			# Collector-grade clear acrylic showcase box with open-top brass frame so figurine shines through
+			var box_col: Color = cap_palette[idx % cap_palette.size()]
+			var base_mi := MeshInstance3D.new()
+			var base_mesh := BoxMesh.new()
+			base_mesh.size = Vector3(bsize.x * 0.97, 0.036, bsize.z * 0.97)
+			base_mi.mesh = base_mesh
+			base_mi.position = Vector3(0.0, -bsize.y * 0.5 + 0.018, 0.0)
+			var base_mat := StandardMaterial3D.new()
+			base_mat.albedo_color = Color(box_col.r * 0.48, box_col.g * 0.48, box_col.b * 0.48, 1.0)
+			base_mat.roughness = 0.34
+			base_mat.metallic = 0.22
+			base_mi.material_override = base_mat
+			base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(base_mi)
 
-		var box_mi := MeshInstance3D.new()
-		var box_mesh := BoxMesh.new()
-		box_mesh.size = Vector3(bsize.x * 0.95, bsize.y * 0.86, bsize.z * 0.95)
-		box_mi.mesh = box_mesh
-		box_mi.position = Vector3(0.0, 0.018, 0.0)
-		var box_mat := StandardMaterial3D.new()
-		box_mat.albedo_color = Color(1.0, 0.88, 0.45, 0.24) if is_bullion else Color(0.92, 0.96, 1.0, 0.16)
-		box_mat.roughness = 0.06
-		box_mat.metallic = 0.35 if is_bullion else 0.10
-		box_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		box_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		box_mi.material_override = box_mat
-		box_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(box_mi)
+			var box_mi := MeshInstance3D.new()
+			var box_mesh := BoxMesh.new()
+			box_mesh.size = Vector3(bsize.x * 0.94, bsize.y * 0.88, bsize.z * 0.94)
+			box_mi.mesh = box_mesh
+			box_mi.position = Vector3(0.0, 0.014, 0.0)
+			var box_mat := StandardMaterial3D.new()
+			box_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.14)
+			box_mat.roughness = 0.05
+			box_mat.metallic = 0.08
+			box_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			box_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			box_mi.material_override = box_mat
+			box_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(box_mi)
 
-		var rim_mi := MeshInstance3D.new()
-		var rim_mesh := BoxMesh.new()
-		rim_mesh.size = Vector3(bsize.x * 0.99, 0.014, bsize.z * 0.99)
-		rim_mi.mesh = rim_mesh
-		rim_mi.position = Vector3(0.0, bsize.y * 0.5 - 0.007, 0.0)
-		var rim_mat := StandardMaterial3D.new()
-		rim_mat.albedo_color = Color("#b58c42")
-		rim_mat.roughness = 0.28
-		rim_mat.metallic = 0.84
-		rim_mi.material_override = rim_mat
-		rim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rb.add_child(rim_mi)
+			# Hollow antique-brass top frame rails + 4 corner struts (replaces flat solid yellow lid)
+			var frame_mat := StandardMaterial3D.new()
+			frame_mat.albedo_color = Color("#c89d4c")
+			frame_mat.roughness = 0.26
+			frame_mat.metallic = 0.86
+			var bar_t: float = 0.018
+			var top_y: float = bsize.y * 0.5 - bar_t * 0.5
+			for sz in [-1.0, 1.0]:
+				var rail_x := MeshInstance3D.new()
+				var rxm := BoxMesh.new()
+				rxm.size = Vector3(bsize.x * 0.98, bar_t, bar_t)
+				rail_x.mesh = rxm
+				rail_x.position = Vector3(0.0, top_y, sz * (bsize.z * 0.49 - bar_t * 0.5))
+				rail_x.material_override = frame_mat
+				rail_x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				rb.add_child(rail_x)
+			for sx in [-1.0, 1.0]:
+				var rail_z := MeshInstance3D.new()
+				var rzm := BoxMesh.new()
+				rzm.size = Vector3(bar_t, bar_t, bsize.z * 0.94)
+				rail_z.mesh = rzm
+				rail_z.position = Vector3(sx * (bsize.x * 0.49 - bar_t * 0.5), top_y, 0.0)
+				rail_z.material_override = frame_mat
+				rail_z.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				rb.add_child(rail_z)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var strut := MeshInstance3D.new()
+					var stm := BoxMesh.new()
+					stm.size = Vector3(bar_t * 0.85, bsize.y * 0.92, bar_t * 0.85)
+					strut.mesh = stm
+					strut.position = Vector3(sx * (bsize.x * 0.48 - bar_t * 0.5), 0.0, sz * (bsize.z * 0.48 - bar_t * 0.5))
+					strut.material_override = frame_mat
+					strut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					rb.add_child(strut)
 	else:
 		var cs := CollisionShape3D.new()
 		var ss := SphereShape3D.new()
@@ -426,12 +485,32 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 	_cap_container.add_child(rb)
 	_stage.register_body(rb)
 
-	var lod_node := _spawn_lod_figurine(String(udef["glb"]), hid, udef)
-	if lod_node != null:
-		var fig_scale: float = 0.21 if is_box else cap_r * 1.56
-		lod_node.scale = Vector3.ONE * fig_scale
-		lod_node.position = Vector3(0.0, -0.10, 0.0) if is_box else Vector3(0.0, -0.50 * fig_scale, 0.0)
-		rb.add_child(lod_node)
+	if pkey != "gold_bullion":
+		var lod_node := _spawn_lod_figurine(String(udef["glb"]), hid, udef)
+		if lod_node != null:
+			var fig_scale: float = 0.21 if is_box else cap_r * 1.56
+			lod_node.scale = Vector3.ONE * fig_scale
+			lod_node.position = Vector3(0.0, -0.10, 0.0) if is_box else Vector3(0.0, -0.50 * fig_scale, 0.0)
+			rb.add_child(lod_node)
+
+	if pkey == "bouncy_orb":
+		var belt := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = cap_r * 0.90
+		tm.outer_radius = cap_r * 1.08
+		tm.rings = 18
+		tm.ring_segments = 8
+		belt.mesh = tm
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color("#22d3ee")
+		bmat.roughness = 0.24
+		bmat.metallic = 0.15
+		bmat.emission_enabled = true
+		bmat.emission = Color("#06b6d4")
+		bmat.emission_energy_multiplier = 0.85
+		belt.material_override = bmat
+		belt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rb.add_child(belt)
 
 	var variant_pastel := {
 		"capsule_ring": [Color(0.74, 0.44, 0.14, 0.72), Color(0.68, 0.16, 0.24, 0.72)],
