@@ -56,6 +56,13 @@ var fever_warning_emitted: bool = false
 const FEVER_DURATION: float = 10.0
 const FEVER_WARNING_SEC: float = 3.0
 
+# Step 4: Shift-End Press Your Luck (Double or Nothing 1-shot bonus drop)
+var double_or_nothing_active: bool = false
+var double_or_nothing_used: bool = false
+var double_or_nothing_stake: float = 0.0
+var double_or_nothing_outcome: String = "" # "", "won", "lost"
+var double_or_nothing_delta: float = 0.0
+
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
 
@@ -92,6 +99,11 @@ func reset_fresh() -> void:
 	fever_active = false
 	fever_timer = 0.0
 	fever_warning_emitted = false
+	double_or_nothing_active = false
+	double_or_nothing_used = false
+	double_or_nothing_stake = 0.0
+	double_or_nothing_outcome = ""
+	double_or_nothing_delta = 0.0
 	start_new_shift(false)
 
 
@@ -594,11 +606,66 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	}
 
 
+func can_start_double_or_nothing() -> bool:
+	return (not double_or_nothing_used) and (not double_or_nothing_active) and shift_coins_earned >= 10.0
+
+
+func get_double_or_nothing_loss_preview() -> float:
+	var stake: float = double_or_nothing_stake if double_or_nothing_active else roundf(shift_coins_earned)
+	return minf(coins, roundf(stake * 0.5))
+
+
+func start_double_or_nothing() -> bool:
+	if not can_start_double_or_nothing():
+		return false
+	double_or_nothing_active = true
+	double_or_nothing_used = true
+	double_or_nothing_stake = roundf(shift_coins_earned)
+	double_or_nothing_outcome = ""
+	double_or_nothing_delta = 0.0
+	is_shift_summary_open = false
+	energy_left = 1
+	AudioManager.play_sfx("anvil_strike", 1.15, -2.0)
+	EventBus.camera_zoom_punch_requested.emit(-2.0, 0.22)
+	EventBus.toast_requested.emit("★ DOUBLE OR NOTHING! 마지막 1회 뽑기 — 성공 시 +%d 코인!" % int(double_or_nothing_stake), Color("#fde047"))
+	EventBus.shift_state_changed.emit()
+	return true
+
+
 func on_drop_turn_finished(captured: bool) -> void:
 	perfect_clamp_active = false
 	if not captured:
 		shift_misses += 1
 		consecutive_captures = 0
+
+	if double_or_nothing_active:
+		double_or_nothing_active = false
+		energy_left = 0
+		if captured:
+			var win_bonus: float = double_or_nothing_stake
+			coins += win_bonus
+			lifetime_coins += win_bonus
+			run_coins += win_bonus
+			shift_coins_earned += win_bonus
+			double_or_nothing_outcome = "won"
+			double_or_nothing_delta = win_bonus
+			AudioManager.play_sfx("jackpot", 1.12, 0.0)
+			EventBus.camera_shake_requested.emit(0.28)
+			EventBus.toast_requested.emit("★ DOUBLE OR NOTHING 성공! 교대 수익 x2 (+%d 코인)!" % int(win_bonus), Color("#fde047"))
+		else:
+			var loss: float = minf(coins, roundf(double_or_nothing_stake * 0.5))
+			coins = maxf(0.0, coins - loss)
+			shift_coins_earned = maxf(0.0, shift_coins_earned - loss)
+			double_or_nothing_outcome = "lost"
+			double_or_nothing_delta = -loss
+			AudioManager.play_sfx("tilt_alarm", 1.0, -1.0)
+			EventBus.toast_requested.emit("더블 업 실패... 교대 수익 50%% (-%d 코인) 반납!" % int(loss), Color("#f87171"))
+		EventBus.resources_changed.emit()
+		EventBus.shift_state_changed.emit()
+		if not fever_active:
+			_finish_current_shift()
+		return
+
 	EventBus.shift_state_changed.emit()
 
 	if energy_left <= 0 and not fever_active:
@@ -606,10 +673,10 @@ func on_drop_turn_finished(captured: bool) -> void:
 
 
 func _finish_current_shift() -> void:
-	# Mini Vacuum Drone: auto-sweeps leftover light capsules at shift end
+	# Mini Vacuum Drone: auto-sweeps leftover light capsules at shift end (only once per shift)
 	var vac_lv: int = get_upgrade_level("mini_vacuum")
 	var vac_coins: float = 0.0
-	if vac_lv > 0:
+	if vac_lv > 0 and not double_or_nothing_used:
 		var swept: int = vac_lv * 2
 		var tdef: Dictionary = CabinetTierData.get_tier(current_tier)
 		vac_coins = roundf(float(swept) * 12.0 * float(tdef.get("value_scale", 1.0)) * get_coin_payout_mult())
@@ -627,6 +694,11 @@ func _finish_current_shift() -> void:
 		"vacuum_coins": vac_coins,
 		"passive_cps": get_passive_cps(),
 		"pending_tokens": get_pending_prestige_tokens(),
+		"can_double_or_nothing": can_start_double_or_nothing(),
+		"double_stake": roundf(shift_coins_earned),
+		"double_loss": get_double_or_nothing_loss_preview(),
+		"double_outcome": double_or_nothing_outcome,
+		"double_delta": double_or_nothing_delta,
 	}
 	save_now()
 	if auto_claw_enabled:
@@ -648,6 +720,11 @@ func start_new_shift(increment_num: bool = true) -> void:
 	consecutive_captures = 0
 	avalanche_count = 0
 	avalanche_timer = 0.0
+	double_or_nothing_active = false
+	double_or_nothing_used = false
+	double_or_nothing_stake = 0.0
+	double_or_nothing_outcome = ""
+	double_or_nothing_delta = 0.0
 	is_shift_summary_open = false
 	EventBus.shift_state_changed.emit()
 	EventBus.resources_changed.emit()

@@ -52,7 +52,13 @@ var _btn_collection_tab: Button
 var _selected_cat: String = "torque"
 
 var _shift_modal: PanelContainer
+var _shift_title_lbl: Label
 var _shift_summary_lbl: Label
+var _btn_double_or_nothing: Button
+var _btn_next_shift: Button
+var _double_banner: PanelContainer
+var _double_banner_lbl: Label
+var _double_banner_sb: StyleBoxFlat
 
 
 func bind_stage(stage: ClawStage) -> void:
@@ -70,6 +76,7 @@ func _ready() -> void:
 	_build_popup_layer()
 	_build_bottom_controls()
 	_build_toast()
+	_build_double_banner()
 	_build_upgrade_modal()
 	_build_shift_summary_modal()
 
@@ -138,6 +145,20 @@ func _process(delta: float) -> void:
 			_fever_lbl.add_theme_color_override("font_color", Color("#fcd34d") if IncrementalState.fever_gauge >= 70.0 else Color("#cbd5e1"))
 			if _fever_fill_sb != null:
 				_fever_fill_sb.bg_color = Color("#fbbf24") if IncrementalState.fever_gauge >= 70.0 else Color("#38bdf8")
+
+	# Update Step 4 Double-or-Nothing Pulsing Banner
+	if _double_banner != null and _double_banner_lbl != null:
+		if IncrementalState.double_or_nothing_active:
+			_double_banner.visible = true
+			var pulse_don: bool = (int(Time.get_ticks_msec() / 220) % 2 == 0)
+			var st: int = int(IncrementalState.double_or_nothing_stake)
+			var ls: int = int(IncrementalState.get_double_or_nothing_loss_preview())
+			_double_banner_lbl.text = "★ DOUBLE OR NOTHING — 마지막 1회 뽑기! 성공 +%d / 실패 -%d 코인" % [st, ls]
+			_double_banner_lbl.add_theme_color_override("font_color", Color("#fef08a") if pulse_don else Color("#fca5a5"))
+			if _double_banner_sb != null:
+				_double_banner_sb.border_color = Color("#fde047") if pulse_don else Color("#ef4444")
+		else:
+			_double_banner.visible = false
 
 	# Update Live Avalanche Combo Meter
 	if _avalanche_panel != null:
@@ -650,32 +671,66 @@ func _build_upgrade_modal() -> void:
 	scroll.add_child(_upgrade_list_box)
 
 
+func _build_double_banner() -> void:
+	_double_banner = PanelContainer.new()
+	_double_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_double_banner.offset_left = -270.0
+	_double_banner.offset_right = 270.0
+	_double_banner.offset_top = 86.0
+	_double_banner.offset_bottom = 122.0
+	_double_banner.visible = false
+	_double_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_double_banner_sb = _make_brass_panel(Color(0.32, 0.06, 0.08, 0.94), Color("#fde047"), 10)
+	_double_banner.add_theme_stylebox_override("panel", _double_banner_sb)
+	add_child(_double_banner)
+
+	_double_banner_lbl = Label.new()
+	_double_banner_lbl.text = "★ DOUBLE OR NOTHING — 마지막 1회 뽑기!"
+	_double_banner_lbl.add_theme_font_size_override("font_size", 14)
+	_double_banner_lbl.add_theme_color_override("font_color", Color("#fef08a"))
+	_double_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_double_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_double_banner_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_double_banner.add_child(_double_banner_lbl)
+
+
 func _build_shift_summary_modal() -> void:
 	_shift_modal = PanelContainer.new()
 	_shift_modal.set_anchors_preset(Control.PRESET_CENTER)
-	_shift_modal.offset_left = -240.0
-	_shift_modal.offset_right = 240.0
-	_shift_modal.offset_top = -185.0
-	_shift_modal.offset_bottom = 185.0
+	_shift_modal.offset_left = -260.0
+	_shift_modal.offset_right = 260.0
+	_shift_modal.offset_top = -225.0
+	_shift_modal.offset_bottom = 225.0
 	_shift_modal.visible = false
 	_shift_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.07, 0.05, 0.97), Color("#f59e0b"), 12))
 	add_child(_shift_modal)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 12)
 	_shift_modal.add_child(v)
 
-	var t := Label.new()
-	t.text = "교대 정산 완료"
-	t.add_theme_font_size_override("font_size", 22)
-	t.add_theme_color_override("font_color", Color("#fcd34d"))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
+	_shift_title_lbl = Label.new()
+	_shift_title_lbl.text = "교대 정산 완료"
+	_shift_title_lbl.add_theme_font_size_override("font_size", 21)
+	_shift_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+	_shift_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_shift_title_lbl)
 
 	_shift_summary_lbl = Label.new()
-	_shift_summary_lbl.add_theme_font_size_override("font_size", 16)
+	_shift_summary_lbl.add_theme_font_size_override("font_size", 15)
 	_shift_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_shift_summary_lbl)
+
+	_btn_double_or_nothing = Button.new()
+	_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 시 코인 x2)"
+	_btn_double_or_nothing.custom_minimum_size = Vector2(360, 50)
+	_style_arcade_btn(_btn_double_or_nothing, Color("#7f1d1d"), Color("#fde047"), Color("#fef08a"), 15)
+	_btn_double_or_nothing.pressed.connect(func():
+		if IncrementalState.start_double_or_nothing():
+			_shift_modal.visible = false
+			_spawn_floating_popup("★ DOUBLE OR NOTHING! 마지막 1회!", Color("#fde047"), 26)
+	)
+	v.add_child(_btn_double_or_nothing)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 12)
@@ -684,8 +739,8 @@ func _build_shift_summary_modal() -> void:
 
 	var btn_open_upg := Button.new()
 	btn_open_upg.text = "기계 개조하기"
-	btn_open_upg.custom_minimum_size = Vector2(150, 46)
-	_style_arcade_btn(btn_open_upg, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 16)
+	btn_open_upg.custom_minimum_size = Vector2(165, 46)
+	_style_arcade_btn(btn_open_upg, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 15)
 	btn_open_upg.pressed.connect(func():
 		_shift_modal.visible = false
 		IncrementalState.is_shift_summary_open = false
@@ -693,15 +748,15 @@ func _build_shift_summary_modal() -> void:
 	)
 	btn_row.add_child(btn_open_upg)
 
-	var btn_next := Button.new()
-	btn_next.text = "다음 교대 시작"
-	btn_next.custom_minimum_size = Vector2(150, 46)
-	_style_arcade_btn(btn_next, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 16)
-	btn_next.pressed.connect(func():
+	_btn_next_shift = Button.new()
+	_btn_next_shift.text = "다음 교대 시작"
+	_btn_next_shift.custom_minimum_size = Vector2(185, 46)
+	_style_arcade_btn(_btn_next_shift, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 15)
+	_btn_next_shift.pressed.connect(func():
 		_shift_modal.visible = false
 		IncrementalState.start_new_shift(true)
 	)
-	btn_row.add_child(btn_next)
+	btn_row.add_child(_btn_next_shift)
 
 
 func _apply_responsive_layout() -> void:
@@ -1048,6 +1103,24 @@ func _build_collection_panel_contents() -> void:
 
 
 func _show_shift_summary(summary: Dictionary) -> void:
+	var can_double: bool = bool(summary.get("can_double_or_nothing", false))
+	var outcome: String = String(summary.get("double_outcome", ""))
+	var delta_c: float = float(summary.get("double_delta", 0.0))
+
+	if _shift_title_lbl != null:
+		if outcome == "won":
+			_shift_title_lbl.text = "★ 더블 업 대박 정산!"
+			_shift_title_lbl.add_theme_color_override("font_color", Color("#fde047"))
+		elif outcome == "lost":
+			_shift_title_lbl.text = "교대 정산 완료 (더블 업 실패)"
+			_shift_title_lbl.add_theme_color_override("font_color", Color("#fca5a5"))
+		elif can_double:
+			_shift_title_lbl.text = "교대 정산 — Press Your Luck"
+			_shift_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+		else:
+			_shift_title_lbl.text = "교대 정산 완료"
+			_shift_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+
 	var txt: String = "교대 #%d 결과\n추출 성공: %d회 / 실패: %d회\n획득 코인: +%d (고철 +%d)\n진열장 패시브: +%.1f 코인/초" % [
 		int(summary.get("shift_number", 1)),
 		int(summary.get("captures", 0)),
@@ -1058,10 +1131,24 @@ func _show_shift_summary(summary: Dictionary) -> void:
 	]
 	if float(summary.get("vacuum_coins", 0.0)) > 0.0:
 		txt += "\n구티어 자동 수거 드론: +%d 코인" % int(summary["vacuum_coins"])
+	if outcome == "won":
+		txt += "\n★ 더블 업 대성공! 보너스 +%d 코인 추가 획득!" % int(delta_c)
+	elif outcome == "lost":
+		txt += "\n◆ 더블 업 실패: %d 코인 반납 (나머지 수익 안전 보존)" % int(delta_c)
 	var pend: int = int(summary.get("pending_tokens", 0))
 	if pend > 0:
 		txt += "\n★ 점포 확장 가능! 지금 환생 시 황금 토큰 +%d" % pend
 	_shift_summary_lbl.text = txt
+
+	if _btn_double_or_nothing != null:
+		_btn_double_or_nothing.visible = can_double
+		if can_double:
+			var st: int = int(summary.get("double_stake", 0.0))
+			var ls: int = int(summary.get("double_loss", 0.0))
+			_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 +%d / 실패 -%d 코인)" % [st, ls]
+	if _btn_next_shift != null:
+		_btn_next_shift.text = "안전 정산 · 다음 교대" if can_double else "다음 교대 시작"
+
 	_shift_modal.visible = true
 
 
@@ -1079,7 +1166,12 @@ func _refresh_hud() -> void:
 	_lbl_scrap.text = "고철 %d" % IncrementalState.scrap
 	_lbl_tokens.visible = (IncrementalState.golden_tokens > 0 or IncrementalState.prestige_count > 0)
 	_lbl_tokens.text = "토큰 %d" % IncrementalState.golden_tokens
-	_lbl_energy.text = "EN %d/%d (교대#%d)" % [IncrementalState.energy_left, IncrementalState.get_max_energy(), IncrementalState.shift_number]
+	if IncrementalState.double_or_nothing_active:
+		_lbl_energy.text = "★ BONUS 1회 (더블 업!)"
+		_lbl_energy.add_theme_color_override("font_color", Color("#fde047"))
+	else:
+		_lbl_energy.text = "EN %d/%d (교대#%d)" % [IncrementalState.energy_left, IncrementalState.get_max_energy(), IncrementalState.shift_number]
+		_lbl_energy.add_theme_color_override("font_color", Color("#86efac"))
 	_lbl_capacity.text = "인양 %.2fkg" % IncrementalState.get_lift_capacity_kg()
 	_lbl_trophies.text = "도감 %d/%d" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
 

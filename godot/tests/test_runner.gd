@@ -17,6 +17,7 @@ func _initialize() -> void:
 		"test_prize_catalog_and_procedural_meshes",
 		"test_step1_clockwork_catalog_buffs_sets_and_pity",
 		"test_step2_and_step3_perfect_snap_and_overdrive_fever",
+		"test_step4_press_your_luck_double_or_nothing",
 		"test_upgrade_tree_integrity",
 		"test_overload_torque_threshold",
 		"test_shift_loop_and_combo_refund",
@@ -404,5 +405,51 @@ func test_step2_and_step3_perfect_snap_and_overdrive_fever() -> bool:
 	_inc.tick_fever(3.0)
 	assert_true(not _inc.fever_active, "Fever ended cleanly")
 	assert_eq(_inc.fever_gauge, 0.0, "Fever gauge reset to 0")
+	_save.clear_save()
+	return true
+
+
+func test_step4_press_your_luck_double_or_nothing() -> bool:
+	# 1) Win path: Double or Nothing awards +stake bonus and disables repeat gamble in same shift
+	_inc.reset_fresh()
+	assert_true(not _inc.can_start_double_or_nothing(), "cannot gamble with 0 shift coins")
+	_inc.coins = 100.0
+	_inc.shift_coins_earned = 80.0
+	_inc.energy_left = 0
+	assert_true(_inc.can_start_double_or_nothing(), "can start Double or Nothing with >=10 shift coins")
+	assert_eq(_inc.get_double_or_nothing_loss_preview(), 40.0, "loss preview is 50% of stake")
+
+	var started: bool = _inc.start_double_or_nothing()
+	assert_true(started, "start_double_or_nothing returns true")
+	assert_true(_inc.double_or_nothing_active, "double_or_nothing_active true")
+	assert_true(_inc.double_or_nothing_used, "double_or_nothing_used locked for shift")
+	assert_eq(_inc.energy_left, 1, "grants exactly 1 bonus drop")
+	assert_true(not _inc.can_start_double_or_nothing(), "cannot start second Double or Nothing in same shift")
+
+	# Consume bonus drop and capture!
+	assert_true(_inc.consume_energy_for_drop(), "bonus drop consumes energy")
+	var coins_before_win: float = _inc.coins
+	_inc.on_drop_turn_finished(true)
+	assert_true(not _inc.double_or_nothing_active, "double_or_nothing_active cleared after resolution")
+	assert_eq(_inc.double_or_nothing_outcome, "won", "outcome is won")
+	assert_eq(_inc.double_or_nothing_delta, 80.0, "win delta equals full stake")
+	assert_eq(_inc.coins, coins_before_win + 80.0, "coins credited with +stake jackpot")
+	assert_true(_inc.is_shift_summary_open, "final shift summary reopened after win")
+
+	# 2) Loss path: deducts 50% of stake, clamped >= 0
+	_inc.start_new_shift(true)
+	assert_true(not _inc.double_or_nothing_used, "new shift resets double_or_nothing_used")
+	_inc.coins = 30.0
+	_inc.shift_coins_earned = 100.0
+	_inc.energy_left = 0
+	assert_eq(_inc.get_double_or_nothing_loss_preview(), 30.0, "loss preview clamps to current coins")
+	assert_true(_inc.start_double_or_nothing(), "loss test gamble started")
+	assert_true(_inc.consume_energy_for_drop(), "loss test bonus drop consumed")
+	_inc.on_drop_turn_finished(false)
+	assert_eq(_inc.double_or_nothing_outcome, "lost", "outcome is lost")
+	assert_eq(_inc.coins, 0.0, "coins clamped at 0.0 on loss")
+	assert_eq(_inc.double_or_nothing_delta, -30.0, "loss delta matches clamped deduction")
+	assert_true(_inc.is_shift_summary_open, "final shift summary reopened after loss")
+
 	_save.clear_save()
 	return true
