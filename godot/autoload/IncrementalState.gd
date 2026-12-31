@@ -68,12 +68,21 @@ var active_synergy_id: String = ""
 var pending_synergy_choices: Array[String] = []
 var selected_next_synergy_id: String = ""
 
-# Step 6: Offline Passive Earnings
+# Step 6: Offline Passive Earnings (Anti-Slop #036: tuned for 1m min noise filter, 8h overnight cap)
 const OFFLINE_MIN_SEC: int = 60
 const OFFLINE_MAX_SEC: int = 28800 # 8 hours cap
 const OFFLINE_EFFICIENCY: float = 0.65
 const OFFLINE_AUTO_EFFICIENCY: float = 0.80
 var pending_offline_report: Dictionary = {}
+
+# Reward Overhaul: Use-Based Mastery (#18), Honest Near-Miss (#14), Endowed Progress (#13)
+const ENDOWED_PITY_START: int = 3
+const ENDOWED_FEVER_START: float = 25.0
+const NEAR_MISS_MAX_CM: int = 45 # Only genuine chute-lip slips within 45cm trigger near-miss feedback
+var mastery_perfects: int = 0
+var mastery_avalanches: int = 0
+var mastery_captures: int = 0
+var best_near_miss_cm: int = 0
 
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
@@ -85,10 +94,10 @@ func _ready() -> void:
 	if not saved.is_empty():
 		from_dict(saved)
 	else:
-		reset_fresh()
+		reset_fresh(true)
 
 
-func reset_fresh() -> void:
+func reset_fresh(apply_endowed: bool = false) -> void:
 	coins = 0.0
 	scrap = 0
 	coils = 0
@@ -120,7 +129,15 @@ func reset_fresh() -> void:
 	pending_synergy_choices.clear()
 	selected_next_synergy_id = ""
 	pending_offline_report.clear()
+	mastery_perfects = 0
+	mastery_avalanches = 0
+	mastery_captures = 0
+	best_near_miss_cm = 0
+	pity_counter = ENDOWED_PITY_START if apply_endowed else 0
 	start_new_shift(false)
+	if apply_endowed:
+		fever_gauge = ENDOWED_FEVER_START
+		EventBus.fever_state_changed.emit(false, 0.0, fever_gauge)
 
 
 func _process(delta: float) -> void:
@@ -233,7 +250,7 @@ func get_pending_prestige_tokens() -> int:
 		return 0
 	var base_tokens: int = int(floor(sqrt(run_coins / 500.0)))
 	var dex_bonus: int = int(trophy_collection.size() / 4)
-	var royal_bonus: int = 2 if has_tier_set_bonus(3) else 0
+	var royal_bonus: int = 2 if has_tier_set_bonus(3) else (1 if has_tier_half_set_bonus(3) else 0)
 	return maxi(1, base_tokens + dex_bonus + royal_bonus)
 
 
@@ -308,6 +325,8 @@ func get_max_energy() -> int:
 		base_e += 3
 	elif active_synergy_id == "vip_jackpot":
 		base_e -= 1
+	elif active_synergy_id == "overclock_turbine":
+		base_e -= 2
 	return maxi(1, base_e)
 
 
@@ -323,9 +342,85 @@ func get_tier_discovery_count(tier_id: int) -> int:
 	return count
 
 
+func has_tier_half_set_bonus(tier_id: int) -> bool:
+	return get_tier_discovery_count(tier_id) >= 2
+
+
 func has_tier_set_bonus(tier_id: int) -> bool:
 	var native: Array[String] = PrizeCatalog.get_native_prizes_for_tier(tier_id)
 	return native.size() > 0 and get_tier_discovery_count(tier_id) >= native.size()
+
+
+# --- #05 Combo Multipliers (Tiered Streak + Fair 1-Tier Decay on Miss) ---
+
+func get_combo_tier(streak: int = -1) -> int:
+	var s: int = consecutive_captures if streak < 0 else streak
+	if s >= 10:
+		return 4
+	elif s >= 7:
+		return 3
+	elif s >= 4:
+		return 2
+	elif s >= 2:
+		return 1
+	return 0
+
+
+func get_combo_mult(streak: int = -1) -> float:
+	match get_combo_tier(streak):
+		4: return 2.00
+		3: return 1.60
+		2: return 1.35
+		1: return 1.15
+		_: return 1.00
+
+
+func _decay_combo_fairly() -> void:
+	# Drop by 1 tier instead of erasing the streak completely (#05 rule 3)
+	match get_combo_tier(consecutive_captures):
+		4: consecutive_captures = 7
+		3: consecutive_captures = 4
+		2: consecutive_captures = 2
+		_: consecutive_captures = 0
+
+
+# --- #18 Use-Based Mastery ---
+
+func get_mastery_level(key: String) -> int:
+	match key:
+		"perfect":
+			return 2 if mastery_perfects >= 15 else (1 if mastery_perfects >= 5 else 0)
+		"avalanche":
+			return 2 if mastery_avalanches >= 15 else (1 if mastery_avalanches >= 5 else 0)
+		"captures":
+			return 2 if mastery_captures >= 60 else (1 if mastery_captures >= 20 else 0)
+		_:
+			return 0
+
+
+func get_perfect_window_mult() -> float:
+	return 1.15 if get_mastery_level("perfect") >= 1 else 1.0
+
+
+func get_perfect_coin_mult() -> float:
+	return 2.25 if get_mastery_level("perfect") >= 2 else 2.0
+
+
+# --- #14 Honest Near-Miss Feedback ---
+
+func record_near_miss(dist_cm: int) -> Dictionary:
+	if dist_cm <= 0 or dist_cm > NEAR_MISS_MAX_CM:
+		return {}
+	var is_pb: bool = best_near_miss_cm <= 0 or dist_cm < best_near_miss_cm
+	if is_pb:
+		best_near_miss_cm = dist_cm
+	var bonus_scrap: int = 2 if dist_cm <= 20 else 1
+	scrap += bonus_scrap
+	shift_scrap_earned += bonus_scrap
+	var pb_txt: String = "신기록!" if is_pb else ("최고 근접: %dcm" % best_near_miss_cm)
+	EventBus.toast_requested.emit("★ 아깝다! 투입구까지 단 %dcm (%s) · 근접 고철 +%d" % [dist_cm, pb_txt, bonus_scrap], Color("#fb923c"))
+	EventBus.resources_changed.emit()
+	return {"dist_cm": dist_cm, "best_cm": best_near_miss_cm, "is_pb": is_pb, "bonus_scrap": bonus_scrap}
 
 
 func get_magnet_radius_mult() -> float:
@@ -340,20 +435,27 @@ func get_prong_friction_mult() -> float:
 
 func get_avalanche_window() -> float:
 	var syn: float = 1.2 if active_synergy_id == "seismic_nudge" else (1.5 if active_synergy_id == "avalanche_amp" else 0.0)
-	return 2.8 + (0.8 if has_tier_set_bonus(2) else 0.0) + syn
+	var t2_win: float = 0.8 if has_tier_set_bonus(2) else (0.3 if has_tier_half_set_bonus(2) else 0.0)
+	return 2.8 + t2_win + syn
 
 
 func get_lift_capacity_kg() -> float:
 	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55 + float(get_prestige_level("prestige_titan_winch")) * 0.45
-	var set_bonus: float = 0.15 if has_tier_set_bonus(1) else 0.0
+	var set_bonus: float = 0.15 if has_tier_set_bonus(1) else (0.06 if has_tier_half_set_bonus(1) else 0.0)
 	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct") + set_bonus
-	var syn_mult: float = 1.45 if active_synergy_id == "titan_hydraulic" else 1.0
+	var syn_mult: float = 1.45 if active_synergy_id == "titan_hydraulic" else (0.75 if active_synergy_id == "glass_claw" else 1.0)
 	return base_kg * trophy_bonus * syn_mult
 
 
 func register_clamp_timing(grade: String) -> void:
 	if grade == "perfect":
 		perfect_clamp_active = true
+		var prev_mlv: int = get_mastery_level("perfect")
+		mastery_perfects += 1
+		var new_mlv: int = get_mastery_level("perfect")
+		if new_mlv > prev_mlv:
+			var m_txt: String = "퍼펙트 판정 창 +15%" if new_mlv == 1 else "퍼펙트 코인 보너스 2.25x"
+			EventBus.toast_requested.emit("★ 정밀 조준 숙련 Lv.%d 달성! (%s)" % [new_mlv, m_txt], Color("#38bdf8"))
 		add_fever_charge(35.0)
 	elif grade == "good":
 		perfect_clamp_active = false
@@ -365,7 +467,8 @@ func register_clamp_timing(grade: String) -> void:
 func add_fever_charge(amount: float, apply_synergy: bool = true) -> void:
 	if fever_active or amount <= 0.0:
 		return
-	var gain: float = amount * (1.50 if (apply_synergy and active_synergy_id == "fever_capacitor") else 1.0)
+	var syn_fev: float = 1.50 if (apply_synergy and (active_synergy_id == "fever_capacitor" or active_synergy_id == "overclock_turbine")) else 1.0
+	var gain: float = amount * syn_fev
 	fever_gauge = clampf(fever_gauge + gain, 0.0, 100.0)
 	if fever_gauge >= 100.0:
 		start_fever()
@@ -404,8 +507,9 @@ func tick_fever(delta: float) -> void:
 
 func get_gantry_speed_mult() -> float:
 	var fever_m: float = 1.65 if fever_active else 1.0
-	var syn_m: float = 1.40 if active_synergy_id == "overclock_servo" else 1.0
-	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m * syn_m
+	var syn_m: float = 1.40 if active_synergy_id == "overclock_servo" else (1.45 if active_synergy_id == "overclock_turbine" else 1.0)
+	var mas_m: float = 1.08 if get_mastery_level("captures") >= 1 else 1.0
+	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m * syn_m * mas_m
 
 
 func get_low_voltage_chance() -> float:
@@ -442,6 +546,10 @@ func get_coin_payout_mult() -> float:
 		syn_m = 1.25
 	elif active_synergy_id == "vip_jackpot":
 		syn_m = 1.55
+	elif active_synergy_id == "glass_claw":
+		syn_m = 2.00
+	elif active_synergy_id == "gilded_magnet":
+		syn_m = 1.35
 	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult * fever_m * syn_m
 
 
@@ -495,12 +603,13 @@ func get_nudge_radius() -> float:
 
 
 func get_rare_variant_bonus() -> float:
-	var syn_b: float = 0.12 if active_synergy_id == "golden_lens" else 0.0
+	var syn_b: float = 0.12 if active_synergy_id == "golden_lens" else (0.14 if active_synergy_id == "gilded_magnet" else 0.0)
 	return float(get_prestige_level("prestige_lucky_prism")) * 0.04 + syn_b
 
 
 func get_avalanche_mult(count: int) -> float:
-	var syn_add: float = 0.7 if (count >= 2 and active_synergy_id == "avalanche_amp") else 0.0
+	var mas_add: float = 0.15 if (count >= 2 and get_mastery_level("avalanche") >= 1) else 0.0
+	var syn_add: float = (0.7 if (count >= 2 and active_synergy_id == "avalanche_amp") else 0.0) + mas_add
 	if count >= 4:
 		return 4.0 + syn_add
 	elif count == 3:
@@ -564,15 +673,17 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	avalanche_timer = get_avalanche_window()
 	var av_mult: float = get_avalanche_mult(avalanche_count)
 	var perfect_bonus: bool = perfect_clamp_active
-	var perfect_m: float = 2.0 if perfect_bonus else 1.0
-	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult * perfect_m)
+	var perfect_m: float = get_perfect_coin_mult() if perfect_bonus else 1.0
+	var next_streak: int = consecutive_captures + 1
+	var combo_m: float = get_combo_mult(next_streak)
+	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult * perfect_m * combo_m)
 
 	var earned_scrap: int = 0
 	var scrap_ch: float = float(sdef.get("scrap_chance", 0.0))
 	var tier_scrap: int = int(tdef.get("scrap_yield", 0))
-	if (tier_scrap > 0 or shell_key == "gold_bullion") and rng.randf() <= maxf(scrap_ch, 0.35):
+	if active_synergy_id != "gilded_magnet" and (tier_scrap > 0 or shell_key == "gold_bullion") and rng.randf() <= maxf(scrap_ch, 0.35):
 		var bonus_s: int = get_upgrade_level("scrap_extractor")
-		var t2_set: float = 0.25 if has_tier_set_bonus(2) else 0.0
+		var t2_set: float = 0.25 if has_tier_set_bonus(2) else (0.10 if has_tier_half_set_bonus(2) else 0.0)
 		var trophy_s_mult: float = 1.0 + _get_trophy_buff_total("scrap_pct") + t2_set
 		var base_s: int = maxi(1, tier_scrap) if shell_key == "gold_bullion" else tier_scrap
 		earned_scrap = maxi(1, int(roundf(float(base_s + bonus_s) * trophy_s_mult)))
@@ -589,7 +700,26 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	shift_coins_earned += earned_coins
 	shift_scrap_earned += earned_scrap
 	shift_captures += 1
+	var prev_combo_tier: int = get_combo_tier(consecutive_captures)
 	consecutive_captures += 1
+	var new_combo_tier: int = get_combo_tier(consecutive_captures)
+	if new_combo_tier > prev_combo_tier:
+		AudioManager.play_sfx("cascade_chime", 1.0 + float(new_combo_tier) * 0.08, -2.0)
+	var prev_cap_mlv: int = get_mastery_level("captures")
+	mastery_captures += 1
+	var new_cap_mlv: int = get_mastery_level("captures")
+	if new_cap_mlv > prev_cap_mlv:
+		var cm_txt: String = "갠트리 이동속도 +8%" if new_cap_mlv == 1 else "오프라인 수익 효율 +5%"
+		EventBus.toast_requested.emit("★ 베테랑 크레인 숙련 Lv.%d 달성! (%s)" % [new_cap_mlv, cm_txt], Color("#38bdf8"))
+	if avalanche_count == 2:
+		var prev_av_mlv: int = get_mastery_level("avalanche")
+		mastery_avalanches += 1
+		var new_av_mlv: int = get_mastery_level("avalanche")
+		if new_av_mlv > prev_av_mlv:
+			var am_txt: String = "눈사태 배율 +0.15x" if new_av_mlv == 1 else "눈사태 시 피버 +10% 추가 충전"
+			EventBus.toast_requested.emit("★ 눈사태 연쇄 숙련 Lv.%d 달성! (%s)" % [new_av_mlv, am_txt], Color("#fb923c"))
+	if avalanche_count >= 2 and get_mastery_level("avalanche") >= 2:
+		add_fever_charge(10.0)
 	SaveManager.meta["total_captures"] = int(SaveManager.meta.get("total_captures", 0)) + 1
 	SaveManager.meta["lifetime_coins"] = lifetime_coins
 
@@ -645,6 +775,8 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		"avalanche_mult": av_mult,
 		"perfect_bonus": perfect_bonus,
 		"fever_active": fever_active,
+		"combo_streak": consecutive_captures,
+		"combo_mult": combo_m,
 	}
 
 
@@ -678,7 +810,7 @@ func on_drop_turn_finished(captured: bool) -> void:
 	perfect_clamp_active = false
 	if not captured:
 		shift_misses += 1
-		consecutive_captures = 0
+		_decay_combo_fairly()
 
 	if double_or_nothing_active:
 		double_or_nothing_active = false
@@ -758,6 +890,10 @@ func _finish_current_shift() -> void:
 
 
 func select_next_synergy(mod_id: String) -> bool:
+	if mod_id == "":
+		selected_next_synergy_id = ""
+		AudioManager.play_sfx("joystick_click", 0.92, -4.0)
+		return true
 	if not pending_synergy_choices.has(mod_id):
 		return false
 	selected_next_synergy_id = mod_id
@@ -878,7 +1014,7 @@ func compute_offline_earnings(last_unix: int, now_unix: int) -> Dictionary:
 	if cps <= 0.0:
 		return {}
 	var has_auto: bool = get_upgrade_level("auto_claw_ai") >= 1
-	var eff: float = OFFLINE_AUTO_EFFICIENCY if has_auto else OFFLINE_EFFICIENCY
+	var eff: float = (OFFLINE_AUTO_EFFICIENCY if has_auto else OFFLINE_EFFICIENCY) + (0.05 if get_mastery_level("captures") >= 2 else 0.0)
 	var earned: float = roundf(cps * float(elapsed) * eff)
 	if earned < 1.0:
 		return {}
@@ -931,6 +1067,10 @@ func to_dict() -> Dictionary:
 		"auto_claw_enabled": auto_claw_enabled,
 		"pity_counter": pity_counter,
 		"active_synergy_id": active_synergy_id,
+		"mastery_perfects": mastery_perfects,
+		"mastery_avalanches": mastery_avalanches,
+		"mastery_captures": mastery_captures,
+		"best_near_miss_cm": best_near_miss_cm,
 		"last_saved_unix": int(Time.get_unix_time_from_system()),
 	}
 
@@ -959,6 +1099,10 @@ func from_dict(d: Dictionary) -> void:
 			trophy_collection[new_pid] = ex
 		else:
 			trophy_collection[new_pid] = rec
+	mastery_perfects = maxi(0, int(d.get("mastery_perfects", 0)))
+	mastery_avalanches = maxi(0, int(d.get("mastery_avalanches", 0)))
+	mastery_captures = maxi(0, int(d.get("mastery_captures", 0)))
+	best_near_miss_cm = maxi(0, int(d.get("best_near_miss_cm", 0)))
 	pity_counter = clampi(int(d.get("pity_counter", 0)), 0, PITY_THRESHOLD - 1)
 	var raw_syn: String = String(d.get("active_synergy_id", ""))
 	active_synergy_id = raw_syn if SynergyModuleData.MODULES.has(raw_syn) else ""

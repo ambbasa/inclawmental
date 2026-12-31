@@ -23,6 +23,8 @@ var _slack_timer: float = 0.0
 var _vr2_switched: bool = false
 var _ceiling_thud_played: bool = false
 var _carrying_prize: bool = false
+var _had_carry_this_turn: bool = false
+var _closest_drop_to_chute_m: float = 99.0
 var _chute_settle_timer: float = 0.0
 var _ceiling_thud_timer: float = 0.0
 var _ceiling_thud_damp: float = 1.0
@@ -244,6 +246,8 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	_nudge_mode = false
 	_turn_timer_active = false
 	_captured_this_turn = false
+	_had_carry_this_turn = false
+	_closest_drop_to_chute_m = 99.0
 	_clamp_timing_grade = ""
 	_descend_elapsed = 0.0
 	_slack_timer = 0.0
@@ -292,6 +296,8 @@ func trigger_nudge_tap() -> void:
 	_nudge_mode = true
 	_turn_timer_active = false
 	_captured_this_turn = false
+	_had_carry_this_turn = false
+	_closest_drop_to_chute_m = 99.0
 	_clamp_timing_grade = ""
 	_descend_elapsed = 0.0
 	_slack_timer = 0.0
@@ -456,8 +462,9 @@ func get_clamp_timing_state() -> Dictionary:
 	var grip_lv := IncrementalState.get_mod_level("power_grip")
 	# Asymmetric PERFECT & GOOD windows: upper bounds stay fixed (never widen into mid-air),
 	# rarity narrows PERFECT only (1.00/0.85/0.70), while GOOD width stays unchanged.
-	var perfect_up := 0.06 * rarity_perf_scale
-	var perfect_down := (0.06 + float(grip_lv) * 0.014) * rarity_perf_scale
+	var p_win_mult := IncrementalState.get_perfect_window_mult()
+	var perfect_up := 0.06 * rarity_perf_scale * p_win_mult
+	var perfect_down := (0.06 + float(grip_lv) * 0.014) * rarity_perf_scale * p_win_mult
 	var good_up := 0.20
 	var good_down := 0.22 + float(grip_lv) * 0.040
 	var prog := clampf(1.0 - maxf(0.0, dy) / 1.45, 0.0, 1.0)
@@ -556,6 +563,12 @@ func _physics_process(delta: float) -> void:
 	var lift_or_chute := state in [ClawState.LIFT, ClawState.TO_CHUTE]
 	var tut_release := state == ClawState.RELEASE and false
 	_carrying_prize = physics_rig.step_cradle_grip(delta, active_carry, lift_or_chute, _vr2_switched, spawner.get_capsules(), trolley_pos, tut_release, state_timer)
+	if _carrying_prize and lift_or_chute:
+		_had_carry_this_turn = true
+		if physics_rig != null and physics_rig.claw_hub != null:
+			var d_chute := Vector2(physics_rig.claw_hub.position.x - CHUTE_POS.x, physics_rig.claw_hub.position.z - CHUTE_POS.z).length()
+			if d_chute < _closest_drop_to_chute_m:
+				_closest_drop_to_chute_m = d_chute
 	if spawner.check_chute_captures():
 		_captured_this_turn = true
 		visuals.trigger_capture_fx()
@@ -902,10 +915,12 @@ func _step_claw_state(delta: float) -> void:
 				physics_rig.set_free_open_limit(false)
 				state = ClawState.IDLE
 				state_timer = 0.0
-				if not _captured_this_turn and not false and not false:
-					pass
+				if not _captured_this_turn:
+					var nm_cm := int(roundf(_closest_drop_to_chute_m * 100.0))
+					var nm_res: Dictionary = IncrementalState.record_near_miss(nm_cm) if (_had_carry_this_turn and nm_cm <= IncrementalState.NEAR_MISS_MAX_CM) else {}
 					IncrementalState.coins += 2.0; EventBus.resources_changed.emit()
-					EventBus.toast_requested.emit("아깝다! 위로 코인 +2 적립", Color("#fbbf24"))
+					if nm_res.is_empty():
+						EventBus.toast_requested.emit("위로 코인 +2 적립", Color("#fbbf24"))
 				if _captured_this_turn:
 					_consecutive_misses = 0
 				elif not false:

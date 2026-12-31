@@ -20,6 +20,7 @@ func _initialize() -> void:
 		"test_step4_press_your_luck_double_or_nothing",
 		"test_step5_shift_synergy_modules_3pick1",
 		"test_step6_offline_passive_earnings_and_cap",
+		"test_reward_overhaul_and_anti_slop_systems",
 		"test_upgrade_tree_integrity",
 		"test_overload_torque_threshold",
 		"test_shift_loop_and_combo_refund",
@@ -546,6 +547,90 @@ func test_step6_offline_passive_earnings_and_cap() -> bool:
 	assert_eq(claimed, exp_cap, "claim_offline_earnings returns exact credited amount")
 	assert_eq(_inc.coins, coins_before + exp_cap, "coins credited on offline claim")
 	assert_true(_inc.pending_offline_report.is_empty(), "pending_offline_report cleared after claim")
+
+	_save.clear_save()
+	return true
+
+
+func test_reward_overhaul_and_anti_slop_systems() -> bool:
+	# 1) Endowed Progress (#13): fresh new game starts with honest head start
+	_inc.reset_fresh(true)
+	assert_eq(_inc.pity_counter, 3, "endowed progress seeds pity at 3/30")
+	assert_eq(_inc.PITY_THRESHOLD, 30, "pity threshold stays honest at 30")
+	assert_true(absf(_inc.fever_gauge - 25.0) < 0.01, "endowed progress seeds fever at 25%")
+
+	# 2) Combo Multipliers (#05) & Fair 1-Tier Decay on Miss
+	_inc.reset_fresh()
+	assert_eq(_inc.get_combo_mult(1), 1.00, "combo 1 -> 1.00x")
+	assert_eq(_inc.get_combo_mult(2), 1.15, "combo 2 -> 1.15x")
+	assert_eq(_inc.get_combo_mult(4), 1.35, "combo 4 -> 1.35x")
+	assert_eq(_inc.get_combo_mult(7), 1.60, "combo 7 -> 1.60x")
+	assert_eq(_inc.get_combo_mult(10), 2.00, "combo 10 -> 2.00x")
+	_inc.consecutive_captures = 10
+	_inc.energy_left = 5
+	_inc.on_drop_turn_finished(false)
+	assert_eq(_inc.consecutive_captures, 7, "miss decays combo tier 4 -> tier 3 (7)")
+	_inc.on_drop_turn_finished(false)
+	assert_eq(_inc.consecutive_captures, 4, "miss decays combo tier 3 -> tier 2 (4)")
+	_inc.on_drop_turn_finished(false)
+	assert_eq(_inc.consecutive_captures, 2, "miss decays combo tier 2 -> tier 1 (2)")
+	_inc.on_drop_turn_finished(false)
+	assert_eq(_inc.consecutive_captures, 0, "miss decays combo tier 1 -> 0")
+
+	# 3) Trade-Off Synergy Modules (#16) + Skip Support
+	_inc.reset_fresh()
+	assert_eq(SynergyModuleData.MODULES.size(), 12, "12 synergy modules including 3 trade-offs")
+	assert_true(SynergyModuleData.is_tradeoff("glass_claw"), "glass_claw marked as trade-off")
+	var base_coin_m: float = _inc.get_coin_payout_mult()
+	var base_lift: float = _inc.get_lift_capacity_kg()
+	_inc.active_synergy_id = "glass_claw"
+	assert_true(absf(_inc.get_coin_payout_mult() - base_coin_m * 2.0) < 0.01, "glass_claw doubles coin payout")
+	assert_true(absf(_inc.get_lift_capacity_kg() - base_lift * 0.75) < 0.01, "glass_claw reduces lift by 25%")
+	_inc.active_synergy_id = "overclock_turbine"
+	assert_eq(_inc.get_max_energy(), 8, "overclock_turbine reduces shift energy by 2")
+	_inc.active_synergy_id = "gilded_magnet"
+	assert_true(_inc.get_rare_variant_bonus() >= 0.14 - 0.001, "gilded_magnet boosts rare variant +14%")
+	var gm_res: Dictionary = _inc.on_capsule_extracted("brass_gear", "gold_bullion", 0.5)
+	assert_eq(int(gm_res["scrap"]), 0, "gilded_magnet forces scrap drop to 0")
+	_inc.pending_synergy_choices.assign(["glass_claw", "titan_hydraulic", "seismic_nudge"])
+	assert_true(_inc.select_next_synergy("glass_claw"), "can select trade-off module")
+	assert_true(_inc.select_next_synergy(""), "can skip synergy selection")
+	assert_eq(_inc.selected_next_synergy_id, "", "skipped synergy clears selection")
+
+	# 4) Half-Set Milestones (2/5) (#08 / #19)
+	_inc.reset_fresh()
+	var lift_0: float = _inc.get_lift_capacity_kg()
+	var t1_ids: Array[String] = PrizeCatalog.get_native_prizes_for_tier(1)
+	_inc.trophy_collection[t1_ids[0]] = {"count": 1, "best_variant": "normal", "discovered_shift": 1}
+	_inc.trophy_collection[t1_ids[1]] = {"count": 1, "best_variant": "normal", "discovered_shift": 1}
+	assert_true(_inc.has_tier_half_set_bonus(1), "2/5 T1 unlocks half-set milestone")
+	assert_true(not _inc.has_tier_set_bonus(1), "2/5 T1 is not full 5/5 set yet")
+	assert_true(_inc.get_lift_capacity_kg() > lift_0, "2/5 T1 half-set increases lift capacity")
+
+	# 5) Use-Based Mastery (#18)
+	_inc.reset_fresh()
+	assert_eq(_inc.get_mastery_level("perfect"), 0, "perfect mastery starts at 0")
+	for _i in range(5):
+		_inc.register_clamp_timing("perfect")
+	assert_eq(_inc.get_mastery_level("perfect"), 1, "5 perfects unlocks Lv1")
+	assert_true(absf(_inc.get_perfect_window_mult() - 1.15) < 0.001, "perfect Lv1 widens window +15%")
+	for _i in range(10):
+		_inc.register_clamp_timing("perfect")
+	assert_eq(_inc.get_mastery_level("perfect"), 2, "15 perfects unlocks Lv2")
+	assert_true(absf(_inc.get_perfect_coin_mult() - 2.25) < 0.001, "perfect Lv2 raises coin bonus to 2.25x")
+
+	# 6) Honest Near-Miss Feedback (#14) & Save Roundtrip
+	_inc.reset_fresh()
+	var nm_far: Dictionary = _inc.record_near_miss(60)
+	assert_true(nm_far.is_empty(), "over 45cm is not faked as near-miss")
+	var nm_close: Dictionary = _inc.record_near_miss(18)
+	assert_true(not nm_close.is_empty(), "18cm triggers honest near-miss")
+	assert_eq(int(nm_close["bonus_scrap"]), 2, "within 20cm grants +2 bonus scrap")
+	assert_eq(_inc.best_near_miss_cm, 18, "best_near_miss_cm recorded")
+	var snap: Dictionary = _inc.to_dict()
+	_inc.reset_fresh()
+	_inc.from_dict(snap)
+	assert_eq(_inc.best_near_miss_cm, 18, "best_near_miss_cm survives save roundtrip")
 
 	_save.clear_save()
 	return true

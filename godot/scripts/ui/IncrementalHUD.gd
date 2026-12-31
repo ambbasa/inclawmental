@@ -21,6 +21,9 @@ var _lbl_energy: Label
 var _lbl_capacity: Label
 var _lbl_trophies: Label
 var _lbl_synergy: Label
+var _lbl_combo: Label
+var _lbl_pity: Label
+var _btn_synergy_skip: Button
 var _btn_auto: Button
 var _btn_prestige: Button
 var _tier_buttons: Dictionary = {}
@@ -333,6 +336,17 @@ func _build_top_bar() -> void:
 	_lbl_synergy.visible = false
 	_top_row2.add_child(_lbl_synergy)
 
+	_lbl_combo = Label.new()
+	_lbl_combo.add_theme_font_size_override("font_size", 13)
+	_lbl_combo.add_theme_color_override("font_color", Color("#fde047"))
+	_lbl_combo.visible = false
+	_top_row2.add_child(_lbl_combo)
+
+	_lbl_pity = Label.new()
+	_lbl_pity.add_theme_font_size_override("font_size", 12)
+	_lbl_pity.add_theme_color_override("font_color", Color("#bae6fd"))
+	_top_row2.add_child(_lbl_pity)
+
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_top_row2.add_child(spacer)
@@ -450,7 +464,7 @@ func _on_prize_captured(res: Dictionary) -> void:
 	var col: Color = Color("#fde047")
 	var fsz: int = 22
 	if variant == "holo":
-		txt = "★ HOLO! " + txt
+		txt = "◈ HOLO! " + txt
 		col = Color("#67e8f9")
 		fsz = 26
 	elif variant == "gold" or skey == "gold_bullion":
@@ -465,6 +479,10 @@ func _on_prize_captured(res: Dictionary) -> void:
 		txt = "AVALANCHE x%.1f! " % av_m + txt
 		col = Color("#f472b6")
 		fsz = 26
+	var c_mult: float = float(res.get("combo_mult", 1.0))
+	var c_streak: int = int(res.get("combo_streak", 0))
+	if c_mult > 1.01:
+		txt += "  [%d연속 x%.2f]" % [c_streak, c_mult]
 	_spawn_floating_popup(txt, col, fsz)
 
 
@@ -768,6 +786,16 @@ func _build_shift_summary_modal() -> void:
 	_synergy_card_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(_synergy_card_row)
 
+	_btn_synergy_skip = Button.new()
+	_btn_synergy_skip.text = "시너지 모듈 미장착 (스킵)"
+	_btn_synergy_skip.custom_minimum_size = Vector2(220, 32)
+	_style_arcade_btn(_btn_synergy_skip, Color("#1c1917"), Color("#78716c"), Color("#d6d3d1"), 12)
+	_btn_synergy_skip.pressed.connect(func():
+		if IncrementalState.select_next_synergy(""):
+			_update_synergy_card_styles("")
+	)
+	v.add_child(_btn_synergy_skip)
+
 	_btn_double_or_nothing = Button.new()
 	_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 시 코인 x2)"
 	_btn_double_or_nothing.custom_minimum_size = Vector2(360, 50)
@@ -1011,13 +1039,24 @@ func _rebuild_upgrade_list() -> void:
 			buy_btn.disabled = true
 			_style_arcade_btn(buy_btn, Color("#14532d"), Color("#4ade80"), Color("#bbf7d0"), 14)
 		elif not prereq_ok:
-			buy_btn.text = "선행 노드 필요"
+			var req_name: String = String(UpgradeTreeData.get_upgrade_def(prereq_id).get("name", prereq_id))
+			buy_btn.text = "필요: %s" % req_name
 			buy_btn.disabled = true
-			_style_arcade_btn(buy_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 13)
+			_style_arcade_btn(buy_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 12)
 		else:
-			var c_txt: String = "%d 코인" % int(cost["coins"])
-			if int(cost["scrap"]) > 0:
-				c_txt += "\n+ 고철 %d" % int(cost["scrap"])
+			var c_need: int = int(cost["coins"])
+			var s_need: int = int(cost["scrap"])
+			var c_txt: String = "%d 코인" % c_need
+			if s_need > 0:
+				c_txt += "\n+ 고철 %d" % s_need
+			if not can_buy:
+				var miss_parts: Array[String] = []
+				if IncrementalState.coins < float(c_need):
+					miss_parts.append("코인 %d 부족" % int(ceil(float(c_need) - IncrementalState.coins)))
+				if IncrementalState.scrap < s_need:
+					miss_parts.append("고철 %d 부족" % (s_need - IncrementalState.scrap))
+				if not miss_parts.is_empty():
+					c_txt += "\n(%s)" % ", ".join(miss_parts)
 			buy_btn.text = c_txt
 			buy_btn.disabled = not can_buy
 			_style_arcade_btn(buy_btn, Color("#3a2614") if can_buy else Color("#1c1917"), Color("#f59e0b") if can_buy else Color("#57534e"), Color("#fde047") if can_buy else Color("#78716c"), 14)
@@ -1041,7 +1080,7 @@ func _build_prestige_panel_contents() -> void:
 	banner.add_child(bv)
 
 	var info_lbl := Label.new()
-	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / 500+" % [
+	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / 500+\n[유지] 도감 · 진열장 · 숙련도 · 황금 토큰   |   [초기화] 코인 · 고철 · 일반 개조 · 교대" % [
 		IncrementalState.prestige_count,
 		IncrementalState.golden_tokens,
 		int(IncrementalState.run_coins),
@@ -1161,10 +1200,40 @@ func _build_collection_panel_contents() -> void:
 	buff_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pv.add_child(buff_summary)
 
-	# 2) Tier 5/5 Set Bonus Cards + Prize Lists by Tier
+	# 1.5) Use-Based Mastery Progress Card (#18) & Best Near-Miss (#14)
+	var mas_card := PanelContainer.new()
+	mas_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.11, 0.09, 0.14, 0.94), Color("#c084fc"), 8))
+	_upgrade_list_box.add_child(mas_card)
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 4)
+	mas_card.add_child(mv)
+	var m_title := Label.new()
+	var nm_txt: String = ("최고 아차상: %dcm" % IncrementalState.best_near_miss_cm) if IncrementalState.best_near_miss_cm > 0 else "아차상 기록 없음"
+	m_title.text = "◆ 플레이 숙련도 (자동 성장)  |  %s" % nm_txt
+	m_title.add_theme_font_size_override("font_size", 14)
+	m_title.add_theme_color_override("font_color", Color("#e9d5ff"))
+	mv.add_child(m_title)
+	var m_body := Label.new()
+	m_body.text = "  └─ 정밀 조준 Lv.%d (%d회 | 5: 판정창+15%%, 15: 코인 2.25x)\n  └─ 눈사태 연쇄 Lv.%d (%d회 | 5: 배율+0.15x, 15: 피버+10%%)\n  └─ 베테랑 크레인 Lv.%d (%d회 | 20: 이속+8%%, 60: 오프라인+5%%)" % [
+		IncrementalState.get_mastery_level("perfect"), IncrementalState.mastery_perfects,
+		IncrementalState.get_mastery_level("avalanche"), IncrementalState.mastery_avalanches,
+		IncrementalState.get_mastery_level("captures"), IncrementalState.mastery_captures,
+	]
+	m_body.add_theme_font_size_override("font_size", 12)
+	m_body.add_theme_color_override("font_color", Color("#d6d3d1"))
+	m_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mv.add_child(m_body)
+
+	# 2) Tier 2/5 + 5/5 Set Bonus Cards + Prize Lists by Tier (#08, #19)
+	var half_descs: Dictionary = {
+		1: "2/5 중간 보너스: 인양력 +6%",
+		2: "2/5 중간 보너스: 눈사태 +0.3s · 고철 +10%",
+		3: "2/5 중간 보너스: 확장 토큰 +1",
+	}
 	for tier_id in [1, 2, 3]:
 		var sdef: Dictionary = PrizeCatalog.TIER_SET_BONUSES[tier_id]
 		var count: int = IncrementalState.get_tier_discovery_count(tier_id)
+		var half_ok: bool = IncrementalState.has_tier_half_set_bonus(tier_id)
 		var achieved: bool = IncrementalState.has_tier_set_bonus(tier_id)
 
 		var set_card := PanelContainer.new()
@@ -1180,8 +1249,8 @@ func _build_collection_panel_contents() -> void:
 		set_card.add_child(sv)
 
 		var set_title := Label.new()
-		var badge: String = "[★ 달성!]" if achieved else "[%d/5]" % count
-		set_title.text = "T%d %s %s — %s" % [tier_id, String(sdef["name"]), badge, String(sdef["desc"])]
+		var badge: String = "[★ 5/5 달성!]" if achieved else (("[◆ 2/5 달성 · %d/5]" % count) if half_ok else "[%d/5]" % count)
+		set_title.text = "T%d %s %s — %s\n  (%s)" % [tier_id, String(sdef["name"]), badge, String(sdef["desc"]), String(half_descs[tier_id])]
 		set_title.add_theme_font_size_override("font_size", 14)
 		set_title.add_theme_color_override("font_color", Color("#86efac") if achieved else Color("#fcd34d"))
 		set_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1195,10 +1264,10 @@ func _build_collection_panel_contents() -> void:
 			if discovered:
 				var entry: Dictionary = IncrementalState.trophy_collection[pid]
 				var best_v: String = String(entry.get("best_variant", "normal"))
-				var v_kor: String = "홀로" if best_v == "holo" else ("골드" if best_v == "gold" else "일반")
+				var v_kor: String = "◈ 홀로" if best_v == "holo" else ("★ 골드" if best_v == "gold" else "[N] 일반")
 				var mult: float = float(PrizeCatalog.VARIANT_MULTS.get(best_v, 1.0))
 				var cps_val: float = float(pdef["base_cps"]) * mult
-				row_lbl.text = "  └─ ★ %s [%s · %d회] | +%.1f/s | %s" % [
+				row_lbl.text = "  └─ %s [%s · %d회] | +%.1f/s | %s" % [
 					String(pdef["name"]),
 					v_kor,
 					int(entry.get("count", 1)),
@@ -1207,7 +1276,7 @@ func _build_collection_panel_contents() -> void:
 				]
 				row_lbl.add_theme_color_override("font_color", Color("#fde047") if best_v != "normal" else Color("#f5f5f4"))
 			else:
-				row_lbl.text = "  └─ [미발견] %s | 패시브: %s" % [String(pdef["name"]), String(pdef["buff_label"])]
+				row_lbl.text = "  └─ [미발견 · T%d 캐비닛 출현] %s | 패시브: %s" % [tier_id, String(pdef["name"]), String(pdef["buff_label"])]
 				row_lbl.add_theme_color_override("font_color", Color("#78716c"))
 			row_lbl.add_theme_font_size_override("font_size", 13)
 			row_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1275,6 +1344,8 @@ func _rebuild_synergy_cards(choices: Array, selected_id: String) -> void:
 	if _synergy_header_lbl != null:
 		_synergy_header_lbl.visible = has_choices
 	_synergy_card_row.visible = has_choices
+	if _btn_synergy_skip != null:
+		_btn_synergy_skip.visible = has_choices
 	if not has_choices:
 		return
 	for raw_id in choices:
@@ -1300,13 +1371,23 @@ func _update_synergy_card_styles(selected_id: String) -> void:
 		var btn: Button = _synergy_card_buttons[mid]
 		var mdef: Dictionary = SynergyModuleData.get_module(String(mid))
 		var is_sel: bool = (String(mid) == selected_id)
-		var tag_str: String = "[★ 선택됨]" if is_sel else ("[%s]" % String(mdef.get("tag", "")))
+		var is_to: bool = bool(mdef.get("is_tradeoff", false))
+		var tag_str: String = "[★ 선택됨]" if is_sel else (("[! 대가]") if is_to else ("[%s]" % String(mdef.get("tag", ""))))
 		btn.text = "%s %s\n%s" % [tag_str, String(mdef.get("short_name", mid)), String(mdef.get("desc", ""))]
 		var accent := Color(String(mdef.get("color", "#38bdf8")))
 		if is_sel:
 			_style_arcade_btn(btn, Color(0.18, 0.24, 0.12, 0.98), Color("#fde047"), Color("#fef08a"), 13)
+		elif is_to:
+			_style_arcade_btn(btn, Color(0.20, 0.08, 0.08, 0.96), Color("#fb7185"), Color("#fecdd3"), 13)
 		else:
 			_style_arcade_btn(btn, Color(0.11, 0.10, 0.09, 0.95), accent, Color("#f5f5f4"), 13)
+	if _btn_synergy_skip != null:
+		if selected_id == "":
+			_btn_synergy_skip.text = "★ 시너지 미장착 (스킵 선택됨)"
+			_style_arcade_btn(_btn_synergy_skip, Color("#292524"), Color("#fde047"), Color("#fef08a"), 12)
+		else:
+			_btn_synergy_skip.text = "시너지 모듈 미장착 (스킵)"
+			_style_arcade_btn(_btn_synergy_skip, Color("#1c1917"), Color("#78716c"), Color("#d6d3d1"), 12)
 
 
 func _show_toast(msg: String, accent: Color) -> void:
@@ -1340,6 +1421,15 @@ func _refresh_hud() -> void:
 				_lbl_synergy.add_theme_color_override("font_color", Color(String(mdef["color"])))
 		else:
 			_lbl_synergy.visible = false
+	if _lbl_combo != null:
+		var cm: float = IncrementalState.get_combo_mult()
+		if cm > 1.01:
+			_lbl_combo.visible = true
+			_lbl_combo.text = "★ COMBO x%d (x%.2f)" % [IncrementalState.consecutive_captures, cm]
+		else:
+			_lbl_combo.visible = false
+	if _lbl_pity != null:
+		_lbl_pity.text = "천장 %d/%d" % [IncrementalState.pity_counter, IncrementalState.PITY_THRESHOLD]
 
 	if _btn_prestige != null:
 		var pend: int = IncrementalState.get_pending_prestige_tokens()
