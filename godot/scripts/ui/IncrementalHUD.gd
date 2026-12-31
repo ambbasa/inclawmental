@@ -38,6 +38,9 @@ var _toast_timer: float = 0.0
 var _avalanche_panel: PanelContainer
 var _avalanche_lbl: Label
 var _avalanche_bar: ProgressBar
+var _fever_lbl: Label
+var _fever_bar: ProgressBar
+var _fever_fill_sb: StyleBoxFlat
 var _popup_layer: Control
 var _floating_popups: Array[Dictionary] = []
 
@@ -95,6 +98,10 @@ func _ready() -> void:
 	EventBus.claw_overload_triggered.connect(func(cm: float, cap: float, _pos: Vector3):
 		_spawn_floating_popup("인양력 부족! %.2fkg > %.2fkg" % [cm, cap], Color("#fb923c"), 20)
 	)
+	EventBus.fever_state_changed.connect(func(active: bool, _t: float, _g: float):
+		if active:
+			_spawn_floating_popup("★ OVERDRIVE FEVER! 10초 무제한 인양!", Color("#fde047"), 28)
+	)
 	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
@@ -107,6 +114,30 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
+
+	# Update Overdrive Fever Gauge Bar
+	if _fever_bar != null and _fever_lbl != null:
+		if IncrementalState.fever_active:
+			var rem: float = IncrementalState.fever_timer
+			_fever_bar.value = clampf(rem / IncrementalState.FEVER_DURATION, 0.0, 1.0) * 100.0
+			var warn: bool = rem <= IncrementalState.FEVER_WARNING_SEC
+			var pulse: bool = warn and (int(Time.get_ticks_msec() / 180) % 2 == 0)
+			if warn:
+				_fever_lbl.text = "★ OVERDRIVE 종료 임박! %.1fs (무제한 인양 · 에너지 무료 · 코인 x2)" % rem
+				_fever_lbl.add_theme_color_override("font_color", Color("#fca5a5") if pulse else Color("#fde047"))
+				if _fever_fill_sb != null:
+					_fever_fill_sb.bg_color = Color("#ef4444") if pulse else Color("#f59e0b")
+			else:
+				_fever_lbl.text = "★ OVERDRIVE FEVER! %.1fs — 무제한 인양 · 에너지 무료 · 코인 x2" % rem
+				_fever_lbl.add_theme_color_override("font_color", Color("#fde047"))
+				if _fever_fill_sb != null:
+					_fever_fill_sb.bg_color = Color("#f59e0b")
+		else:
+			_fever_bar.value = IncrementalState.fever_gauge
+			_fever_lbl.text = "◆ OVERDRIVE 피버 %d%% (퍼펙트 스냅 +35%% · 추출 +20%%)" % int(IncrementalState.fever_gauge)
+			_fever_lbl.add_theme_color_override("font_color", Color("#fcd34d") if IncrementalState.fever_gauge >= 70.0 else Color("#cbd5e1"))
+			if _fever_fill_sb != null:
+				_fever_fill_sb.bg_color = Color("#fbbf24") if IncrementalState.fever_gauge >= 70.0 else Color("#38bdf8")
 
 	# Update Live Avalanche Combo Meter
 	if _avalanche_panel != null:
@@ -291,6 +322,35 @@ func _build_top_bar() -> void:
 	_top_row2.add_child(btn_upg)
 
 
+	var fever_row := HBoxContainer.new()
+	fever_row.add_theme_constant_override("separation", 10)
+	_top_outer.add_child(fever_row)
+
+	_fever_lbl = Label.new()
+	_fever_lbl.text = "◆ OVERDRIVE 피버 0%"
+	_fever_lbl.add_theme_font_size_override("font_size", 12)
+	_fever_lbl.add_theme_color_override("font_color", Color("#cbd5e1"))
+	fever_row.add_child(_fever_lbl)
+
+	_fever_bar = ProgressBar.new()
+	_fever_bar.min_value = 0.0
+	_fever_bar.max_value = 100.0
+	_fever_bar.show_percentage = false
+	_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fever_bar.custom_minimum_size = Vector2(120, 10)
+	var bg_sb := StyleBoxFlat.new()
+	bg_sb.bg_color = Color(0.12, 0.10, 0.08, 0.90)
+	bg_sb.corner_radius_top_left = 4; bg_sb.corner_radius_top_right = 4
+	bg_sb.corner_radius_bottom_left = 4; bg_sb.corner_radius_bottom_right = 4
+	_fever_fill_sb = StyleBoxFlat.new()
+	_fever_fill_sb.bg_color = Color("#38bdf8")
+	_fever_fill_sb.corner_radius_top_left = 4; _fever_fill_sb.corner_radius_top_right = 4
+	_fever_fill_sb.corner_radius_bottom_left = 4; _fever_fill_sb.corner_radius_bottom_right = 4
+	_fever_bar.add_theme_stylebox_override("background", bg_sb)
+	_fever_bar.add_theme_stylebox_override("fill", _fever_fill_sb)
+	fever_row.add_child(_fever_bar)
+
+
 func _build_avalanche_meter() -> void:
 	_avalanche_panel = PanelContainer.new()
 	_avalanche_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -348,6 +408,10 @@ func _on_prize_captured(res: Dictionary) -> void:
 		txt = "★ GOLD! " + txt
 		col = Color("#fbbf24")
 		fsz = 25
+	if bool(res.get("perfect_bonus", false)):
+		txt = "★ PERFECT x2! " + txt
+		col = Color("#fde047")
+		fsz = maxi(fsz, 25)
 	if av_c >= 2:
 		txt = "AVALANCHE x%.1f! " % av_m + txt
 		col = Color("#f472b6")

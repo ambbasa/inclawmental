@@ -513,6 +513,18 @@ func trigger_clamp_fx(hub_pos: Vector3) -> void:
 		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#ffe29a"), 24, 4.4, 0.36)
 
 
+func trigger_perfect_snap_fx(hub_pos: Vector3) -> void:
+	_clamp_ring_t = 0.52
+	_clamp_ring.position = hub_pos + Vector3(0.0, -0.44, 0.0)
+	_clamp_ring.visible = true
+	_ensure_fx_pools()
+	var fx_p := hub_pos + Vector3(0.0, -0.36, 0.0)
+	if _light_pool != null:
+		_light_pool.pulse(fx_p, Color("#fde047"), 8.5, 5.2, 0.42, 3)
+	if _particle_pool != null:
+		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#fde047"), 48, 6.2, 0.48)
+
+
 func trigger_nudge_fx(origin: Vector3, radius: float) -> void:
 	_nudge_ring_t = 0.36
 	_nudge_ring_radius = maxf(0.55, radius)

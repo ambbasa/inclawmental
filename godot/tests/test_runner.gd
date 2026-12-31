@@ -16,6 +16,7 @@ func _initialize() -> void:
 		"test_all_scripts_compile",
 		"test_prize_catalog_and_procedural_meshes",
 		"test_step1_clockwork_catalog_buffs_sets_and_pity",
+		"test_step2_and_step3_perfect_snap_and_overdrive_fever",
 		"test_upgrade_tree_integrity",
 		"test_overload_torque_threshold",
 		"test_shift_loop_and_combo_refund",
@@ -178,6 +179,7 @@ func test_30_shift_progression_simulation() -> bool:
 				var pid: String = pool[_inc.rng.randi() % pool.size()]
 				_inc.on_capsule_extracted(pid, shell, mass)
 			_inc.on_drop_turn_finished(success)
+			_inc.tick_fever(3.5)
 		# Simulate 35 seconds of passive CPS per shift
 		_inc.coins += _inc.get_passive_cps() * 35.0
 		# Greedily buy affordable upgrades & unlock next tier
@@ -358,5 +360,49 @@ func test_step1_clockwork_catalog_buffs_sets_and_pity() -> bool:
 	assert_true(_inc.trophy_collection.has("astral_clock"), "legacy boss_shred_roller migrated to astral_clock")
 	assert_eq(String(_inc.trophy_collection["brass_gear"]["best_variant"]), "gold", "migrated variant preserved")
 	assert_eq(_inc.pity_counter, 17, "pity_counter restored from save")
+	_save.clear_save()
+	return true
+
+func test_step2_and_step3_perfect_snap_and_overdrive_fever() -> bool:
+	_inc.reset_fresh()
+	assert_eq(_inc.fever_gauge, 0.0, "initial fever gauge is 0")
+	assert_true(not _inc.fever_active, "fever initially inactive")
+
+	# Step 2: Perfect Grip Snap sets perfect_clamp_active, bypasses overload, charges +35% fever, doubles coins
+	_inc.register_clamp_timing("perfect")
+	assert_true(_inc.perfect_clamp_active, "perfect_clamp_active enabled")
+	assert_true(absf(_inc.fever_gauge - 35.0) < 0.01, "perfect snap charges +35% fever")
+	assert_true(not _inc.is_capsule_overloaded(5.0), "perfect snap bypasses overload")
+
+	_inc.rng.seed = 101
+	var r_perf: Dictionary = _inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45)
+	assert_true(bool(r_perf.get("perfect_bonus", false)), "perfect_bonus flag true on extraction")
+	_inc.on_drop_turn_finished(true)
+	assert_true(not _inc.perfect_clamp_active, "perfect_clamp_active cleared after turn finish")
+
+	# Step 3: Fill gauge to 100% -> 10s Overdrive Fever activates!
+	var spd_before: float = _inc.get_gantry_speed_mult()
+	var coin_before: float = _inc.get_coin_payout_mult()
+	_inc.add_fever_charge(100.0)
+	assert_true(_inc.fever_active, "Overdrive Fever activated at 100%")
+	assert_eq(_inc.fever_timer, 10.0, "Fever starts at 10.0s")
+	assert_true(not _inc.is_capsule_overloaded(9.99), "Fever grants unlimited lift capacity")
+	assert_true(_inc.get_gantry_speed_mult() > spd_before * 1.60, "Fever boosts gantry speed x1.65")
+	assert_true(_inc.get_coin_payout_mult() > coin_before * 1.95, "Fever boosts coin payout x2.0")
+
+	# Energy is free during Fever
+	var en_before: int = _inc.energy_left
+	assert_true(_inc.consume_energy_for_drop(), "Fever allows drop")
+	assert_eq(_inc.energy_left, en_before, "Fever does not consume shift energy")
+
+	# Tick 7.5s -> 2.5s left -> 3-second warning emitted
+	_inc.tick_fever(7.5)
+	assert_true(_inc.fever_active, "Fever still active at 2.5s left")
+	assert_true(_inc.fever_warning_emitted, "3s ending warning emitted")
+
+	# Tick remaining 3.0s -> Fever ends cleanly & resets gauge
+	_inc.tick_fever(3.0)
+	assert_true(not _inc.fever_active, "Fever ended cleanly")
+	assert_eq(_inc.fever_gauge, 0.0, "Fever gauge reset to 0")
 	_save.clear_save()
 	return true

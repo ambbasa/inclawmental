@@ -47,6 +47,15 @@ var avalanche_timer: float = 0.0
 var pity_counter: int = 0
 const PITY_THRESHOLD: int = 30
 
+# Step 2 & 3: Perfect Grip Snap & 10s Overdrive Fever state
+var perfect_clamp_active: bool = false
+var fever_gauge: float = 0.0
+var fever_active: bool = false
+var fever_timer: float = 0.0
+var fever_warning_emitted: bool = false
+const FEVER_DURATION: float = 10.0
+const FEVER_WARNING_SEC: float = 3.0
+
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
 
@@ -78,6 +87,11 @@ func reset_fresh() -> void:
 	auto_claw_enabled = false
 	is_shift_summary_open = false
 	is_upgrade_modal_open = false
+	perfect_clamp_active = false
+	fever_gauge = 0.0
+	fever_active = false
+	fever_timer = 0.0
+	fever_warning_emitted = false
 	start_new_shift(false)
 
 
@@ -86,6 +100,7 @@ func _process(delta: float) -> void:
 		avalanche_timer -= delta
 		if avalanche_timer <= 0.0:
 			avalanche_count = 0
+	tick_fever(delta)
 	var cps: float = get_passive_cps()
 	if cps > 0.0:
 		var gain: float = cps * delta
@@ -176,6 +191,7 @@ func buy_upgrade(upgrade_id: String) -> bool:
 
 	EventBus.upgrade_purchased.emit(upgrade_id, next_lv)
 	EventBus.mods_changed.emit()
+	add_fever_charge(20.0 + float(maxi(0, avalanche_count - 1)) * 12.0)
 	EventBus.resources_changed.emit()
 	EventBus.shift_state_changed.emit()
 	save_now()
@@ -298,8 +314,59 @@ func get_lift_capacity_kg() -> float:
 	return base_kg * trophy_bonus
 
 
+func register_clamp_timing(grade: String) -> void:
+	if grade == "perfect":
+		perfect_clamp_active = true
+		add_fever_charge(35.0)
+	elif grade == "good":
+		perfect_clamp_active = false
+		add_fever_charge(15.0)
+	else:
+		perfect_clamp_active = false
+
+
+func add_fever_charge(amount: float) -> void:
+	if fever_active or amount <= 0.0:
+		return
+	fever_gauge = clampf(fever_gauge + amount, 0.0, 100.0)
+	if fever_gauge >= 100.0:
+		start_fever()
+	else:
+		EventBus.fever_state_changed.emit(false, 0.0, fever_gauge)
+
+
+func start_fever() -> void:
+	fever_active = true
+	fever_timer = FEVER_DURATION
+	fever_gauge = 100.0
+	fever_warning_emitted = false
+	AudioManager.play_sfx("fever_fanfare", 1.0, -1.0)
+	EventBus.camera_shake_requested.emit(0.32)
+	EventBus.camera_zoom_punch_requested.emit(-3.0, 0.25)
+	EventBus.toast_requested.emit("★ OVERDRIVE FEVER! 10초간 무제한 인양 · 에너지 무료 · 코인 x2!", Color("#fde047"))
+	EventBus.fever_state_changed.emit(true, fever_timer, 100.0)
+
+
+func tick_fever(delta: float) -> void:
+	if not fever_active:
+		return
+	fever_timer = maxf(0.0, fever_timer - delta)
+	if fever_timer <= FEVER_WARNING_SEC and not fever_warning_emitted and fever_timer > 0.0:
+		fever_warning_emitted = true
+		AudioManager.play_sfx("countdown_beep", 1.18, -2.0)
+		EventBus.toast_requested.emit("★ OVERDRIVE 종료 3초 전!", Color("#f87171"))
+	if fever_timer <= 0.0:
+		fever_active = false
+		fever_timer = 0.0
+		fever_gauge = 0.0
+		fever_warning_emitted = false
+		EventBus.toast_requested.emit("오버드라이브 종료! 퍼펙트 스냅으로 다시 충전하세요.", Color("#cbd5e1"))
+		EventBus.fever_state_changed.emit(false, 0.0, 0.0)
+
+
 func get_gantry_speed_mult() -> float:
-	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct"))
+	var fever_m: float = 1.65 if fever_active else 1.0
+	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m
 
 
 func get_low_voltage_chance() -> float:
@@ -326,7 +393,8 @@ func get_coin_payout_mult() -> float:
 	var upg: float = 1.0 + float(get_upgrade_level("coin_multiplier")) * 0.25
 	var trophy: float = 1.0 + _get_trophy_buff_total("coin_pct")
 	var royal_mult: float = 1.35 if has_tier_set_bonus(3) else 1.0
-	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult
+	var fever_m: float = 2.0 if fever_active else 1.0
+	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult * fever_m
 
 
 func get_trophy_shelf_capacity() -> int:
@@ -391,12 +459,18 @@ func get_avalanche_mult(count: int) -> float:
 
 
 func is_capsule_overloaded(capsule_mass_kg: float) -> bool:
+	if fever_active or perfect_clamp_active:
+		return false
 	return capsule_mass_kg > get_lift_capacity_kg()
 
 
 # --- Shift Lifecycle & Capture Extraction ---
 
 func consume_energy_for_drop() -> bool:
+	if fever_active:
+		SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
+		EventBus.shift_state_changed.emit()
+		return true
 	if energy_left <= 0:
 		return false
 	energy_left -= 1
@@ -437,7 +511,9 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	avalanche_count += 1
 	avalanche_timer = get_avalanche_window()
 	var av_mult: float = get_avalanche_mult(avalanche_count)
-	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult)
+	var perfect_bonus: bool = perfect_clamp_active
+	var perfect_m: float = 2.0 if perfect_bonus else 1.0
+	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult * perfect_m)
 
 	var earned_scrap: int = 0
 	var scrap_ch: float = float(sdef.get("scrap_chance", 0.0))
@@ -513,16 +589,19 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		"energy_refunded": refunded,
 		"avalanche_count": avalanche_count,
 		"avalanche_mult": av_mult,
+		"perfect_bonus": perfect_bonus,
+		"fever_active": fever_active,
 	}
 
 
 func on_drop_turn_finished(captured: bool) -> void:
+	perfect_clamp_active = false
 	if not captured:
 		shift_misses += 1
 		consecutive_captures = 0
 	EventBus.shift_state_changed.emit()
 
-	if energy_left <= 0:
+	if energy_left <= 0 and not fever_active:
 		_finish_current_shift()
 
 

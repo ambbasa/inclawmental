@@ -489,23 +489,32 @@ func _enter_close_state(manual_brake: bool) -> void:
 		if bool(ts.get("in_perfect", false)):
 			_clamp_timing_grade = "perfect"
 			pitch = 1.36
-			trauma_sc = 1.75
-			EventBus.toast_requested.emit("★ PERFECT CLAMP! (그립·유지력 강화)", Color("#fde047"))
+			trauma_sc = 1.85
+			IncrementalState.register_clamp_timing("perfect")
+			EventBus.toast_requested.emit("★ PERFECT SNAP! (2배 악력 · 코인 x2 · 피버 +35%)", Color("#fde047"))
 		elif bool(ts.get("in_good", false)):
 			_clamp_timing_grade = "good"
 			pitch = 1.22
 			trauma_sc = 1.35
-			EventBus.toast_requested.emit("★ GOOD CLAMP!", Color("#38bdf8"))
+			IncrementalState.register_clamp_timing("good")
+			EventBus.toast_requested.emit("★ GOOD CLAMP! (피버 +15%)", Color("#38bdf8"))
 		else:
 			_clamp_timing_grade = "early"
 			pitch = 0.96
 			trauma_sc = 0.90
+			IncrementalState.register_clamp_timing("early")
 			EventBus.toast_requested.emit("정밀 멈춤 (타이밍 빠름)", Color("#cbd5e1"))
+	else:
+		IncrementalState.register_clamp_timing("auto")
 	state = ClawState.CLOSE
 	state_timer = 0.0
 	EventBus.claw_clamp_started.emit()
-	visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
-	FeedbackBus.trigger("small", physics_rig.claw_hub.position, {"sfx": "clamp", "pitch": pitch, "trauma_scale": trauma_sc})
+	if _clamp_timing_grade == "perfect":
+		visuals.trigger_perfect_snap_fx(physics_rig.claw_hub.position)
+		FeedbackBus.trigger("heavy", physics_rig.claw_hub.position, {"sfx": "tech_grab_bell", "pitch": 1.24, "hit_stop": 0.035, "trauma_scale": trauma_sc})
+	else:
+		visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
+		FeedbackBus.trigger("small", physics_rig.claw_hub.position, {"sfx": "clamp", "pitch": pitch, "trauma_scale": trauma_sc})
 
 
 func set_virtual_move(vec: Vector2) -> void:
@@ -674,16 +683,17 @@ func _step_claw_state(delta: float) -> void:
 	var grip_lv := IncrementalState.get_mod_level("power_grip")
 	var hook_lv := IncrementalState.get_mod_level("l_hook")
 	var swivel_lv := IncrementalState.get_mod_level("swivel")
-	var grip_mult := 1.0
+	var grip_mult := 1.65 if _clamp_timing_grade == "perfect" else (1.50 if IncrementalState.fever_active else 1.0)
 	# Calibrated physical solenoid torque in N*m (set_hinge_motor multiplies by dt for exact 60Hz/120Hz parity)
 	var vr1_torque := (14.4 + float(grip_lv) * 1.05 + float(hook_lv) * 0.90 + float(swivel_lv) * 0.65) * grip_mult
 	var vr2_ratio := clampf(0.165 + float(grip_lv) * 0.020 + float(swivel_lv) * 0.012 + float(hook_lv) * 0.012, 0.10, 0.25)
 	if _clamp_timing_grade == "perfect":
-		vr1_torque *= 1.15
-		vr2_ratio = minf(0.28, vr2_ratio + 0.055)
+		vr2_ratio = maxf(vr2_ratio, 0.72)
+	elif IncrementalState.fever_active:
+		vr2_ratio = maxf(vr2_ratio, 0.78)
 	elif _clamp_timing_grade == "good":
-		vr1_torque *= 1.07
-		vr2_ratio = minf(0.26, vr2_ratio + 0.024)
+		vr1_torque *= 1.08
+		vr2_ratio = minf(0.26, vr2_ratio + 0.030)
 	if grip_mult > 1.1:
 		vr2_ratio = maxf(vr2_ratio, 0.85)
 	else:
@@ -810,7 +820,7 @@ func _step_claw_state(delta: float) -> void:
 				physics_rig.claw_hub.linear_velocity.x *= damp_l
 				physics_rig.claw_hub.linear_velocity.z *= damp_l
 			var lift_rem := cable_len - MIN_CABLE_LEN
-			var lift_spd := clampf(lift_rem * 6.5, 0.52, 1.65)
+			var lift_spd := clampf(lift_rem * 6.5, 0.52, 1.65) * (1.45 if IncrementalState.fever_active else 1.0)
 			cable_len = maxf(MIN_CABLE_LEN, cable_len - lift_spd * delta)
 			var vr2_switch_len := 1.35 - float(swivel_lv) * 0.12
 			if not _vr2_switched and cable_len < vr2_switch_len:
