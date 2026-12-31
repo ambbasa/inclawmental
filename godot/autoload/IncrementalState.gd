@@ -1,6 +1,6 @@
 extends Node
 
-## Inclawmental Core Incremental Economy, Upgrade Tree, Shift Loop, and 3D Trophy Collection State.
+## Inclawmental Core Incremental Economy, Upgrade Tree, Prestige Meta-Loop, Shift Loop, and 3D Trophy Collection State.
 
 var rng := RandomNumberGenerator.new()
 
@@ -9,6 +9,12 @@ var coins: float = 0.0
 var scrap: int = 0
 var coils: int = 0
 var lifetime_coins: float = 0.0
+var run_coins: float = 0.0
+
+# Prestige (Arcade Expansion) Meta-Progression
+var golden_tokens: int = 0
+var prestige_count: int = 0
+var prestige_levels: Dictionary = {}
 
 # Shift Energy Loop
 var shift_number: int = 1
@@ -57,6 +63,10 @@ func reset_fresh() -> void:
 	scrap = 0
 	coils = 0
 	lifetime_coins = 0.0
+	run_coins = 0.0
+	golden_tokens = 0
+	prestige_count = 0
+	prestige_levels.clear()
 	shift_number = 1
 	upgrade_levels.clear()
 	trophy_collection.clear()
@@ -79,6 +89,7 @@ func _process(delta: float) -> void:
 		var gain: float = cps * delta
 		coins += gain
 		lifetime_coins += gain
+		run_coins += gain
 		_cps_emit_accum += delta
 		if _cps_emit_accum >= 0.25:
 			_cps_emit_accum = 0.0
@@ -89,6 +100,10 @@ func _process(delta: float) -> void:
 
 func get_upgrade_level(upgrade_id: String) -> int:
 	return int(upgrade_levels.get(upgrade_id, 0))
+
+
+func get_prestige_level(upgrade_id: String) -> int:
+	return int(prestige_levels.get(upgrade_id, 0))
 
 
 func get_mod_level(mod_key: String) -> int:
@@ -108,7 +123,7 @@ func get_mod_level(mod_key: String) -> int:
 		"l_hook":
 			return get_upgrade_level("l_hook_tip")
 		"magnet_coil":
-			return get_upgrade_level("magnet_coil")
+			return get_upgrade_level("magnet_coil") + get_prestige_level("prestige_omni_magnet")
 		"precision_laser":
 			return get_upgrade_level("precision_laser")
 		"swivel":
@@ -165,14 +180,91 @@ func buy_upgrade(upgrade_id: String) -> bool:
 	return true
 
 
+# --- Prestige (Arcade Expansion) Loop ---
+
+func get_pending_prestige_tokens() -> int:
+	if run_coins < 500.0:
+		return 0
+	var base_tokens: int = int(floor(sqrt(run_coins / 500.0)))
+	var dex_bonus: int = int(trophy_collection.size() / 4)
+	return maxi(1, base_tokens + dex_bonus)
+
+
+func can_prestige() -> bool:
+	return get_pending_prestige_tokens() > 0
+
+
+func perform_prestige() -> int:
+	var earned: int = get_pending_prestige_tokens()
+	if earned <= 0:
+		return 0
+	golden_tokens += earned
+	prestige_count += 1
+
+	# Reset run progression while preserving trophies, golden_tokens, prestige_levels, and lifetime_coins
+	var start_bonus: float = float(get_prestige_level("prestige_titan_winch")) * 40.0
+	coins = start_bonus
+	scrap = 0
+	coils = 0
+	run_coins = 0.0
+	shift_number = 1
+	current_tier = 1
+	unlocked_tiers = [1]
+	upgrade_levels.clear()
+	auto_claw_enabled = false
+	is_shift_summary_open = false
+	_refresh_displayed_trophies()
+	start_new_shift(false)
+
+	EventBus.prestige_completed.emit(prestige_count, earned)
+	EventBus.mods_changed.emit()
+	EventBus.cabinet_tier_changed.emit(1)
+	EventBus.resources_changed.emit()
+	EventBus.shift_state_changed.emit()
+	save_now()
+	return earned
+
+
+func can_buy_prestige_upgrade(upgrade_id: String) -> bool:
+	var u: Dictionary = UpgradeTreeData.get_prestige_def(upgrade_id)
+	if u.is_empty():
+		return false
+	var lv: int = get_prestige_level(upgrade_id)
+	if lv >= int(u["max_level"]):
+		return false
+	var cost: int = UpgradeTreeData.get_prestige_cost(upgrade_id, lv)
+	return golden_tokens >= cost
+
+
+func buy_prestige_upgrade(upgrade_id: String) -> bool:
+	if not can_buy_prestige_upgrade(upgrade_id):
+		return false
+	var lv: int = get_prestige_level(upgrade_id)
+	var cost: int = UpgradeTreeData.get_prestige_cost(upgrade_id, lv)
+	golden_tokens = maxi(0, golden_tokens - cost)
+	var next_lv: int = lv + 1
+	prestige_levels[upgrade_id] = next_lv
+
+	EventBus.prestige_upgrade_purchased.emit(upgrade_id, next_lv)
+	EventBus.mods_changed.emit()
+	EventBus.resources_changed.emit()
+	EventBus.shift_state_changed.emit()
+	save_now()
+	return true
+
+
 # --- Physical & Economic Computed Stats ---
 
 func get_max_energy() -> int:
 	return 10 + get_upgrade_level("energy_cells") * 2
 
 
+func get_prestige_payout_mult() -> float:
+	return 1.0 + float(get_prestige_level("prestige_golden_payout")) * 0.50
+
+
 func get_lift_capacity_kg() -> float:
-	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55
+	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55 + float(get_prestige_level("prestige_titan_winch")) * 0.45
 	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct")
 	return base_kg * trophy_bonus
 
@@ -204,7 +296,7 @@ func get_chute_bouncer_mult() -> float:
 func get_coin_payout_mult() -> float:
 	var upg: float = 1.0 + float(get_upgrade_level("coin_multiplier")) * 0.25
 	var trophy: float = 1.0 + _get_trophy_buff_total("coin_pct")
-	return upg * trophy * get_chute_bouncer_mult()
+	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult()
 
 
 func get_trophy_shelf_capacity() -> int:
@@ -223,7 +315,7 @@ func get_passive_cps() -> float:
 		raw_cps += float(pdef.get("base_cps", 0.5)) * vmult
 	var shelf_boost: float = 1.0 + float(get_upgrade_level("trophy_shelf_slots")) * 0.30
 	var trophy_cps_boost: float = 1.0 + _get_trophy_buff_total("cps_pct")
-	return raw_cps * shelf_boost * trophy_cps_boost
+	return raw_cps * shelf_boost * trophy_cps_boost * get_prestige_payout_mult()
 
 
 func _get_trophy_buff_total(buff_type: String) -> float:
@@ -244,7 +336,17 @@ func get_extra_stack_count() -> int:
 
 
 func get_nudge_impulse_strength() -> float:
-	return 1.35 + float(get_upgrade_level("nudge_sweeper")) * 0.55
+	var base_n: float = 1.35 + float(get_upgrade_level("nudge_sweeper")) * 0.55
+	var p_mult: float = 1.0 + float(get_prestige_level("prestige_shockwave_nudge")) * 0.35
+	return base_n * p_mult
+
+
+func get_nudge_radius() -> float:
+	return 0.88 + float(get_prestige_level("prestige_shockwave_nudge")) * 0.25
+
+
+func get_rare_variant_bonus() -> float:
+	return float(get_prestige_level("prestige_lucky_prism")) * 0.04
 
 
 func get_avalanche_mult(count: int) -> float:
@@ -277,12 +379,15 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	var sdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(shell_key, PrizeCatalog.CAPSULE_PHYSICS["capsule_standard"])
 	var tdef: Dictionary = CabinetTierData.get_tier(current_tier)
 
-	# Roll color variant (normal / gold 8% / holo 2%)
+	# Roll color variant (normal / gold 8% / holo 2% + prestige_lucky_prism bonus)
+	var bonus_p: float = get_rare_variant_bonus()
+	var holo_cut: float = 0.02 + bonus_p * 0.35
+	var gold_cut: float = 0.10 + bonus_p
 	var vroll: float = rng.randf()
 	var variant: String = "normal"
-	if vroll < 0.02:
+	if vroll < holo_cut:
 		variant = "holo"
-	elif vroll < 0.10:
+	elif vroll < gold_cut:
 		variant = "gold"
 
 	var vmult: float = float(PrizeCatalog.VARIANT_MULTS.get(variant, 1.0))
@@ -290,22 +395,24 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	var shell_m: float = float(sdef.get("value_mult", 1.0))
 	var tier_m: float = float(tdef.get("value_scale", 1.0))
 	avalanche_count += 1
-	avalanche_timer = 2.6
+	avalanche_timer = 2.8
 	var av_mult: float = get_avalanche_mult(avalanche_count)
 	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult)
 
 	var earned_scrap: int = 0
 	var scrap_ch: float = float(sdef.get("scrap_chance", 0.0))
 	var tier_scrap: int = int(tdef.get("scrap_yield", 0))
-	if tier_scrap > 0 and rng.randf() <= maxf(scrap_ch, 0.35):
+	if (tier_scrap > 0 or shell_key == "gold_bullion") and rng.randf() <= maxf(scrap_ch, 0.35):
 		var bonus_s: int = get_upgrade_level("scrap_extractor")
 		var trophy_s_mult: float = 1.0 + _get_trophy_buff_total("scrap_pct")
-		earned_scrap = maxi(1, int(roundf(float(tier_scrap + bonus_s) * trophy_s_mult)))
+		var base_s: int = maxi(1, tier_scrap) if shell_key == "gold_bullion" else tier_scrap
+		earned_scrap = maxi(1, int(roundf(float(base_s + bonus_s) * trophy_s_mult)))
 
-	var earned_coils: int = int(tdef.get("coil_yield", 0)) if shell_key in ["capsule_metal_hex", "capsule_tumbler"] else 0
+	var earned_coils: int = int(tdef.get("coil_yield", 0)) if shell_key in ["capsule_metal_hex", "capsule_tumbler", "gold_bullion"] else 0
 
 	coins += earned_coins
 	lifetime_coins += earned_coins
+	run_coins += earned_coins
 	scrap += earned_scrap
 	coils += earned_coils
 	shift_coins_earned += earned_coins
@@ -354,6 +461,7 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	return {
 		"prize_id": prize_id,
 		"prize_name": String(pdef.get("name", prize_id)),
+		"shell_key": shell_key,
 		"variant": variant,
 		"coins": earned_coins,
 		"scrap": earned_scrap,
@@ -387,6 +495,7 @@ func _finish_current_shift() -> void:
 		vac_coins = roundf(float(swept) * 12.0 * float(tdef.get("value_scale", 1.0)) * get_coin_payout_mult())
 		coins += vac_coins
 		lifetime_coins += vac_coins
+		run_coins += vac_coins
 		shift_coins_earned += vac_coins
 
 	var summary: Dictionary = {
@@ -397,6 +506,7 @@ func _finish_current_shift() -> void:
 		"scrap_earned": shift_scrap_earned,
 		"vacuum_coins": vac_coins,
 		"passive_cps": get_passive_cps(),
+		"pending_tokens": get_pending_prestige_tokens(),
 	}
 	save_now()
 	if auto_claw_enabled:
@@ -499,6 +609,10 @@ func to_dict() -> Dictionary:
 		"scrap": scrap,
 		"coils": coils,
 		"lifetime_coins": lifetime_coins,
+		"run_coins": run_coins,
+		"golden_tokens": golden_tokens,
+		"prestige_count": prestige_count,
+		"prestige_levels": prestige_levels.duplicate(true),
 		"shift_number": shift_number,
 		"energy_left": energy_left,
 		"current_tier": current_tier,
@@ -514,6 +628,10 @@ func from_dict(d: Dictionary) -> void:
 	scrap = int(d.get("scrap", 0))
 	coils = int(d.get("coils", 0))
 	lifetime_coins = float(d.get("lifetime_coins", 0.0))
+	run_coins = float(d.get("run_coins", lifetime_coins))
+	golden_tokens = int(d.get("golden_tokens", 0))
+	prestige_count = int(d.get("prestige_count", 0))
+	prestige_levels = (d.get("prestige_levels", {}) as Dictionary).duplicate(true)
 	shift_number = maxi(1, int(d.get("shift_number", 1)))
 	upgrade_levels = (d.get("upgrade_levels", {}) as Dictionary).duplicate(true)
 	trophy_collection = (d.get("trophy_collection", {}) as Dictionary).duplicate(true)

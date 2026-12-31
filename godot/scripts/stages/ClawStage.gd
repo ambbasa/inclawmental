@@ -307,10 +307,21 @@ func trigger_nudge_tap() -> void:
 func _execute_nudge_strike() -> void:
 	var origin: Vector3 = physics_rig.claw_hub.global_position if (physics_rig != null and physics_rig.claw_hub != null) else global_position
 	var strength: float = IncrementalState.get_nudge_impulse_strength()
-	var hit_n: int = spawner.apply_nudge_impulse(origin, strength, 0.88)
+	var radius: float = IncrementalState.get_nudge_radius()
+	var hit_n: int = spawner.apply_nudge_impulse(origin, strength, radius)
 	if visuals != null and physics_rig != null and physics_rig.claw_hub != null:
 		visuals.trigger_clamp_fx(physics_rig.claw_hub.position)
-	FeedbackBus.trigger("medium", origin, {"sfx": "anvil_strike", "pitch": 1.18, "trauma_scale": 0.72, "skip_hit_stop": true})
+	var big_shove: bool = hit_n >= 2
+	FeedbackBus.trigger("large" if big_shove else "medium", origin, {
+		"sfx": "anvil_strike",
+		"pitch": 1.24 if big_shove else 1.14,
+		"trauma_scale": 0.95 if big_shove else 0.72,
+		"skip_hit_stop": not big_shove,
+		"hit_stop": 0.042 if big_shove else 0.0,
+		"slow_scale": 0.22,
+	})
+	if big_shove:
+		EventBus.camera_zoom_punch_requested.emit(-1.8, 0.18)
 	if hit_n > 0:
 		EventBus.toast_requested.emit("★ 툭 치기! (%d개 경품 출구 방향으로 밀어냄)" % hit_n, Color("#67e8f9"))
 	else:

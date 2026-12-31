@@ -1,9 +1,10 @@
 class_name IncrementalHUD
 extends CanvasLayer
 
-## Inclawmental Responsive Arcade HUD (Desktop Landscape + Mobile Portrait).
+## Inclawmental Phase 3 Responsive Arcade HUD (Desktop Landscape + Mobile Portrait).
 ## Warm Dark-Walnut & Antique-Brass styling matching Clawmancer, zero broken emojis,
-## built-in Touch Virtual D-Pad, Front/Side View toggle, and 21-Node Upgrade Workshop.
+## Touch Virtual D-Pad, Floating Score/Avalanche Popups, Live Avalanche Meter,
+## Node-Linked Upgrade Workshop, and Prestige (Arcade Expansion) Permanent Upgrades.
 
 signal side_view_requested()
 
@@ -14,10 +15,12 @@ var _top_row1: HBoxContainer
 var _top_row2: HBoxContainer
 var _lbl_coins: Label
 var _lbl_scrap: Label
+var _lbl_tokens: Label
 var _lbl_energy: Label
 var _lbl_capacity: Label
 var _lbl_trophies: Label
 var _btn_auto: Button
+var _btn_prestige: Button
 var _tier_buttons: Dictionary = {}
 
 var _bottom_root: Control
@@ -30,8 +33,17 @@ var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_timer: float = 0.0
 
+# Phase 3: Live Avalanche Combo Meter & Floating Popups
+var _avalanche_panel: PanelContainer
+var _avalanche_lbl: Label
+var _avalanche_bar: ProgressBar
+var _popup_layer: Control
+var _floating_popups: Array[Dictionary] = []
+
 var _upgrade_modal: PanelContainer
 var _upgrade_list_box: VBoxContainer
+var _cat_buttons: Dictionary = {}
+var _btn_prestige_tab: Button
 var _selected_cat: String = "torque"
 
 var _shift_modal: PanelContainer
@@ -49,6 +61,8 @@ func get_virtual_move() -> Vector2:
 func _ready() -> void:
 	layer = 10
 	_build_top_bar()
+	_build_avalanche_meter()
+	_build_popup_layer()
 	_build_bottom_controls()
 	_build_toast()
 	_build_upgrade_modal()
@@ -64,6 +78,19 @@ func _ready() -> void:
 		if _upgrade_modal.visible:
 			_rebuild_upgrade_list()
 	)
+	EventBus.prestige_upgrade_purchased.connect(func(_id: String, _lv: int):
+		_refresh_hud()
+		if _upgrade_modal.visible:
+			_rebuild_upgrade_list()
+	)
+	EventBus.prestige_completed.connect(func(p_count: int, tokens: int):
+		_refresh_hud()
+		if _upgrade_modal.visible:
+			_rebuild_upgrade_list()
+		_show_toast("★ 점포 확장 #%d 완료! 황금 토큰 +%d 획득!" % [p_count, tokens], Color("#fde047"))
+		_spawn_floating_popup("★ 점포 확장 #%d! 토큰 +%d" % [p_count, tokens], Color("#fde047"), 26)
+	)
+	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
 	_apply_responsive_layout()
@@ -75,6 +102,35 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
+
+	# Update Live Avalanche Combo Meter
+	if _avalanche_panel != null:
+		if IncrementalState.avalanche_count >= 2 and IncrementalState.avalanche_timer > 0.0:
+			_avalanche_panel.visible = true
+			var mult: float = IncrementalState.get_avalanche_mult(IncrementalState.avalanche_count)
+			_avalanche_lbl.text = "★ AVALANCHE x%.1f (%d연쇄!)" % [mult, IncrementalState.avalanche_count]
+			_avalanche_bar.value = clampf(IncrementalState.avalanche_timer / 2.8, 0.0, 1.0) * 100.0
+		else:
+			_avalanche_panel.visible = false
+
+	# Animate Floating Score Popups
+	for i in range(_floating_popups.size() - 1, -1, -1):
+		var item: Dictionary = _floating_popups[i]
+		var lbl: Label = item["lbl"]
+		if not is_instance_valid(lbl):
+			_floating_popups.remove_at(i)
+			continue
+		var age: float = float(item["age"]) + delta
+		var dur: float = float(item["dur"])
+		item["age"] = age
+		if age >= dur:
+			lbl.queue_free()
+			_floating_popups.remove_at(i)
+			continue
+		var t: float = age / dur
+		lbl.position.y -= delta * (56.0 * (1.0 - t * 0.45))
+		var alpha: float = 1.0 if t < 0.60 else clampf(1.0 - (t - 0.60) / 0.40, 0.0, 1.0)
+		lbl.modulate.a = alpha
 
 
 func _make_brass_panel(bg: Color = Color(0.08, 0.06, 0.05, 0.90), border: Color = Color("#c89d4c"), radius: int = 8) -> StyleBoxFlat:
@@ -126,49 +182,55 @@ func _build_top_bar() -> void:
 	_top_bar.add_child(_top_outer)
 
 	_top_row1 = HBoxContainer.new()
-	_top_row1.add_theme_constant_override("separation", 14)
+	_top_row1.add_theme_constant_override("separation", 12)
 	_top_outer.add_child(_top_row1)
 
 	var title := Label.new()
 	title.text = "inCLAWmental"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 19)
 	title.add_theme_color_override("font_color", Color("#fcd34d"))
 	_top_row1.add_child(title)
 
 	_lbl_coins = Label.new()
-	_lbl_coins.add_theme_font_size_override("font_size", 18)
+	_lbl_coins.add_theme_font_size_override("font_size", 17)
 	_lbl_coins.add_theme_color_override("font_color", Color("#fde047"))
 	_top_row1.add_child(_lbl_coins)
 
 	_lbl_scrap = Label.new()
-	_lbl_scrap.add_theme_font_size_override("font_size", 16)
+	_lbl_scrap.add_theme_font_size_override("font_size", 15)
 	_lbl_scrap.add_theme_color_override("font_color", Color("#fb923c"))
 	_top_row1.add_child(_lbl_scrap)
 
+	_lbl_tokens = Label.new()
+	_lbl_tokens.add_theme_font_size_override("font_size", 15)
+	_lbl_tokens.add_theme_color_override("font_color", Color("#f472b6"))
+	_lbl_tokens.visible = false
+	_top_row1.add_child(_lbl_tokens)
+
 	_lbl_energy = Label.new()
-	_lbl_energy.add_theme_font_size_override("font_size", 17)
+	_lbl_energy.add_theme_font_size_override("font_size", 16)
 	_lbl_energy.add_theme_color_override("font_color", Color("#4ade80"))
 	_top_row1.add_child(_lbl_energy)
 
 	_lbl_capacity = Label.new()
-	_lbl_capacity.add_theme_font_size_override("font_size", 15)
+	_lbl_capacity.add_theme_font_size_override("font_size", 14)
 	_lbl_capacity.add_theme_color_override("font_color", Color("#e2e8f0"))
 	_top_row1.add_child(_lbl_capacity)
 
 	_lbl_trophies = Label.new()
-	_lbl_trophies.add_theme_font_size_override("font_size", 15)
+	_lbl_trophies.add_theme_font_size_override("font_size", 14)
 	_lbl_trophies.add_theme_color_override("font_color", Color("#d8b4fe"))
 	_top_row1.add_child(_lbl_trophies)
 
 	_top_row2 = HBoxContainer.new()
-	_top_row2.add_theme_constant_override("separation", 8)
+	_top_row2.add_theme_constant_override("separation", 6)
 	_top_outer.add_child(_top_row2)
 
 	for tid in [1, 2, 3]:
 		var btn := Button.new()
 		btn.text = "T%d" % tid
-		_style_arcade_btn(btn, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 15)
-		btn.custom_minimum_size = Vector2(64, 36)
+		_style_arcade_btn(btn, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
+		btn.custom_minimum_size = Vector2(56, 34)
 		btn.pressed.connect(func():
 			if IncrementalState.unlock_or_select_tier(tid):
 				var tname: String = String(CabinetTierData.get_tier(tid)["name"])
@@ -186,15 +248,15 @@ func _build_top_bar() -> void:
 
 	var btn_view := Button.new()
 	btn_view.text = "시점 [V]"
-	_style_arcade_btn(btn_view, Color("#1f2937"), Color("#94a3b8"), Color("#e2e8f0"), 15)
-	btn_view.custom_minimum_size = Vector2(88, 36)
+	_style_arcade_btn(btn_view, Color("#1f2937"), Color("#94a3b8"), Color("#e2e8f0"), 14)
+	btn_view.custom_minimum_size = Vector2(78, 34)
 	btn_view.pressed.connect(func(): side_view_requested.emit())
 	_top_row2.add_child(btn_view)
 
 	_btn_auto = Button.new()
 	_btn_auto.text = "오토 잠김"
-	_style_arcade_btn(_btn_auto, Color("#241b14"), Color("#94a3b8"), Color("#cbd5e1"), 15)
-	_btn_auto.custom_minimum_size = Vector2(96, 36)
+	_style_arcade_btn(_btn_auto, Color("#241b14"), Color("#94a3b8"), Color("#cbd5e1"), 14)
+	_btn_auto.custom_minimum_size = Vector2(88, 34)
 	_btn_auto.pressed.connect(func():
 		if IncrementalState.get_upgrade_level("auto_claw_ai") <= 0:
 			_show_toast("개조 [6. 자동·진열장 -> 오토 크레인 AI]를 먼저 해금하세요", Color("#f59e0b"))
@@ -203,12 +265,101 @@ func _build_top_bar() -> void:
 	)
 	_top_row2.add_child(_btn_auto)
 
+	_btn_prestige = Button.new()
+	_btn_prestige.text = "확장 [P]"
+	_style_arcade_btn(_btn_prestige, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
+	_btn_prestige.custom_minimum_size = Vector2(88, 34)
+	_btn_prestige.pressed.connect(open_prestige_tab)
+	_top_row2.add_child(_btn_prestige)
+
 	var btn_upg := Button.new()
-	btn_upg.text = "개조 공방 [U]"
-	_style_arcade_btn(btn_upg, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 16)
-	btn_upg.custom_minimum_size = Vector2(124, 36)
+	btn_upg.text = "개조 [U]"
+	_style_arcade_btn(btn_upg, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 15)
+	btn_upg.custom_minimum_size = Vector2(96, 34)
 	btn_upg.pressed.connect(toggle_upgrade_modal)
 	_top_row2.add_child(btn_upg)
+
+
+func _build_avalanche_meter() -> void:
+	_avalanche_panel = PanelContainer.new()
+	_avalanche_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_avalanche_panel.offset_top = 152.0
+	_avalanche_panel.offset_left = -165.0
+	_avalanche_panel.offset_right = 165.0
+	_avalanche_panel.visible = false
+	_avalanche_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_avalanche_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.24, 0.04, 0.14, 0.90), Color("#f472b6"), 10))
+	add_child(_avalanche_panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	_avalanche_panel.add_child(v)
+
+	_avalanche_lbl = Label.new()
+	_avalanche_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_avalanche_lbl.add_theme_font_size_override("font_size", 17)
+	_avalanche_lbl.add_theme_color_override("font_color", Color("#fbcfe8"))
+	v.add_child(_avalanche_lbl)
+
+	_avalanche_bar = ProgressBar.new()
+	_avalanche_bar.min_value = 0.0
+	_avalanche_bar.max_value = 100.0
+	_avalanche_bar.show_percentage = false
+	_avalanche_bar.custom_minimum_size = Vector2(0, 8)
+	v.add_child(_avalanche_bar)
+
+
+func _build_popup_layer() -> void:
+	_popup_layer = Control.new()
+	_popup_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_popup_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_popup_layer)
+
+
+func _on_prize_captured(res: Dictionary) -> void:
+	var c: int = int(res.get("coins", 0))
+	var sc: int = int(res.get("scrap", 0))
+	var av_c: int = int(res.get("avalanche_count", 1))
+	var av_m: float = float(res.get("avalanche_mult", 1.0))
+	var variant: String = String(res.get("variant", "normal"))
+	var skey: String = String(res.get("shell_key", ""))
+
+	var txt: String = "+%d 코인" % c
+	if sc > 0:
+		txt += "  +고철 %d" % sc
+	var col: Color = Color("#fde047")
+	var fsz: int = 22
+	if variant == "holo":
+		txt = "★ HOLO! " + txt
+		col = Color("#67e8f9")
+		fsz = 26
+	elif variant == "gold" or skey == "gold_bullion":
+		txt = "★ GOLD! " + txt
+		col = Color("#fbbf24")
+		fsz = 25
+	if av_c >= 2:
+		txt = "AVALANCHE x%.1f! " % av_m + txt
+		col = Color("#f472b6")
+		fsz = 26
+	_spawn_floating_popup(txt, col, fsz)
+
+
+func _spawn_floating_popup(text: String, col: Color, font_sz: int = 22) -> void:
+	if _popup_layer == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", font_sz)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.95))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sx: float = clampf(vp.x * 0.28 + randf_range(-40.0, 55.0), 24.0, maxf(24.0, vp.x - 240.0))
+	var sy: float = clampf(vp.y * 0.62 + randf_range(-24.0, 24.0), 140.0, maxf(140.0, vp.y - 220.0))
+	lbl.position = Vector2(sx, sy)
+	_popup_layer.add_child(lbl)
+	_floating_popups.append({"lbl": lbl, "age": 0.0, "dur": 1.35})
 
 
 func _build_bottom_controls() -> void:
@@ -338,7 +489,7 @@ func _build_toast() -> void:
 	_toast_label = Label.new()
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_toast_label.add_theme_font_size_override("font_size", 18)
+	_toast_label.add_theme_font_size_override("font_size", 17)
 	_toast_panel.add_child(_toast_label)
 
 
@@ -356,18 +507,18 @@ func _build_upgrade_modal() -> void:
 	var header := HBoxContainer.new()
 	root_v.add_child(header)
 	var h_lbl := Label.new()
-	h_lbl.text = "기계 개조 공방 (6대 부위 · 21노드)"
-	h_lbl.add_theme_font_size_override("font_size", 20)
+	h_lbl.text = "기계 개조 공방 · 스킬 트리 & 점포 확장"
+	h_lbl.add_theme_font_size_override("font_size", 19)
 	h_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 	h_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(h_lbl)
 	var close_btn := Button.new()
 	close_btn.text = "닫기 [U]"
-	_style_arcade_btn(close_btn, Color("#3a2614"), Color("#f59e0b"), Color("#fef3c7"), 16)
+	_style_arcade_btn(close_btn, Color("#3a2614"), Color("#f59e0b"), Color("#fef3c7"), 15)
 	close_btn.pressed.connect(toggle_upgrade_modal)
 	header.add_child(close_btn)
 
-	# 6 Category Tabs (GridContainer 3x2 so mobile portrait never squishes tabs)
+	# 6 Category Tabs (GridContainer 3x2)
 	var tabs := GridContainer.new()
 	tabs.columns = 3
 	tabs.add_theme_constant_override("h_separation", 6)
@@ -378,13 +529,26 @@ func _build_upgrade_modal() -> void:
 		var tb := Button.new()
 		tb.text = String(cat["label"])
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 38)
+		tb.custom_minimum_size = Vector2(0, 36)
 		_style_arcade_btn(tb, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
 		tb.pressed.connect(func():
 			_selected_cat = cid
 			_rebuild_upgrade_list()
 		)
 		tabs.add_child(tb)
+		_cat_buttons[cid] = tb
+
+	# Full-width Prestige Expansion Tab
+	_btn_prestige_tab = Button.new()
+	_btn_prestige_tab.text = "★ 점포 확장 (환생 · 영구 개조 5종)"
+	_btn_prestige_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_prestige_tab.custom_minimum_size = Vector2(0, 38)
+	_style_arcade_btn(_btn_prestige_tab, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 15)
+	_btn_prestige_tab.pressed.connect(func():
+		_selected_cat = "prestige"
+		_rebuild_upgrade_list()
+	)
+	root_v.add_child(_btn_prestige_tab)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -401,8 +565,8 @@ func _build_shift_summary_modal() -> void:
 	_shift_modal.set_anchors_preset(Control.PRESET_CENTER)
 	_shift_modal.offset_left = -240.0
 	_shift_modal.offset_right = 240.0
-	_shift_modal.offset_top = -175.0
-	_shift_modal.offset_bottom = 175.0
+	_shift_modal.offset_top = -185.0
+	_shift_modal.offset_bottom = 185.0
 	_shift_modal.visible = false
 	_shift_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.07, 0.05, 0.97), Color("#f59e0b"), 12))
 	add_child(_shift_modal)
@@ -455,8 +619,8 @@ func _apply_responsive_layout() -> void:
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
 	var is_portrait: bool = vp.y > vp.x
-	var mod_w: float = minf(vp.x - 24.0, 780.0)
-	var mod_h: float = minf(vp.y - 140.0, 560.0)
+	var mod_w: float = minf(vp.x - 24.0, 800.0)
+	var mod_h: float = minf(vp.y - 140.0, 580.0)
 	_upgrade_modal.offset_left = -mod_w * 0.5
 	_upgrade_modal.offset_right = mod_w * 0.5
 	_upgrade_modal.offset_top = -mod_h * 0.5
@@ -472,34 +636,78 @@ func toggle_upgrade_modal() -> void:
 	_upgrade_modal.visible = not _upgrade_modal.visible
 	IncrementalState.is_upgrade_modal_open = _upgrade_modal.visible
 	if _upgrade_modal.visible:
+		if _selected_cat == "prestige":
+			_selected_cat = "torque"
 		_apply_responsive_layout()
 		_rebuild_upgrade_list()
+
+
+func open_prestige_tab() -> void:
+	_selected_cat = "prestige"
+	_upgrade_modal.visible = true
+	IncrementalState.is_upgrade_modal_open = true
+	_apply_responsive_layout()
+	_rebuild_upgrade_list()
+
+
+func _format_level_pips(lv: int, max_lv: int) -> String:
+	var s: String = "["
+	for i in range(max_lv):
+		s += "★" if i < lv else "-"
+	s += "]"
+	return s
 
 
 func _rebuild_upgrade_list() -> void:
 	for ch in _upgrade_list_box.get_children():
 		ch.queue_free()
+
+	# Highlight active tab
+	for cid in _cat_buttons.keys():
+		var b: Button = _cat_buttons[cid]
+		var active: bool = (_selected_cat == String(cid))
+		_style_arcade_btn(b, Color("#451a03") if active else Color("#241b14"), Color("#fde047") if active else Color("#b88e44"), Color("#fef3c7"), 14)
+	var p_active: bool = (_selected_cat == "prestige")
+	_style_arcade_btn(_btn_prestige_tab, Color("#581c87") if p_active else Color("#2e1065"), Color("#f472b6") if p_active else Color("#c084fc"), Color("#fdf4ff"), 15)
+
+	if _selected_cat == "prestige":
+		_build_prestige_panel_contents()
+		return
+
 	var items: Array[Dictionary] = UpgradeTreeData.get_upgrades_in_category(_selected_cat)
 	for u in items:
 		var uid: String = String(u["id"])
 		var lv: int = IncrementalState.get_upgrade_level(uid)
 		var max_lv: int = int(u["max_level"])
 		var cost: Dictionary = UpgradeTreeData.get_cost(uid, lv)
+		var prereq_id: String = String(u.get("prereq", ""))
 		var prereq_ok: bool = IncrementalState.is_prereq_met(uid)
 		var can_buy: bool = IncrementalState.can_buy_upgrade(uid)
 
+		# Node-linked visual card container
+		var card := PanelContainer.new()
+		var card_bg: Color = Color(0.14, 0.10, 0.06, 0.94) if can_buy else Color(0.08, 0.06, 0.05, 0.88)
+		var card_border: Color = Color("#f59e0b") if can_buy else (Color("#6ee7b7") if lv >= max_lv else Color("#57534e"))
+		card.add_theme_stylebox_override("panel", _make_brass_panel(card_bg, card_border, 8))
+		_upgrade_list_box.add_child(card)
+
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
-		_upgrade_list_box.add_child(row)
+		card.add_child(row)
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
 
+		var prefix: String = ""
+		if not prereq_id.is_empty():
+			var req_def: Dictionary = UpgradeTreeData.get_upgrade_def(prereq_id)
+			prefix = "└─ [%s 연계] " % String(req_def.get("name", prereq_id))
+
 		var name_lbl := Label.new()
-		name_lbl.text = "%s [Lv %d/%d]" % [String(u["name"]), lv, max_lv]
-		name_lbl.add_theme_font_size_override("font_size", 16)
-		name_lbl.add_theme_color_override("font_color", Color("#fef3c7") if prereq_ok else Color("#78716c"))
+		name_lbl.text = "%s%s  %s (%d/%d)" % [prefix, String(u["name"]), _format_level_pips(lv, max_lv), lv, max_lv]
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_color_override("font_color", Color("#fde047") if can_buy else (Color("#6ee7b7") if lv >= max_lv else (Color("#fef3c7") if prereq_ok else Color("#78716c"))))
 		info.add_child(name_lbl)
 
 		var desc_lbl := Label.new()
@@ -510,26 +718,120 @@ func _rebuild_upgrade_list() -> void:
 		info.add_child(desc_lbl)
 
 		var buy_btn := Button.new()
-		buy_btn.custom_minimum_size = Vector2(150, 44)
+		buy_btn.custom_minimum_size = Vector2(146, 44)
 		if lv >= max_lv:
 			buy_btn.text = "MAX 완료"
 			buy_btn.disabled = true
-			_style_arcade_btn(buy_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 14)
+			_style_arcade_btn(buy_btn, Color("#14532d"), Color("#4ade80"), Color("#bbf7d0"), 14)
 		elif not prereq_ok:
-			var req_def: Dictionary = UpgradeTreeData.get_upgrade_def(String(u["prereq"]))
-			buy_btn.text = "선행: %s" % String(req_def.get("name", ""))
+			buy_btn.text = "선행 노드 필요"
 			buy_btn.disabled = true
 			_style_arcade_btn(buy_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 13)
 		else:
 			var c_txt: String = "%d 코인" % int(cost["coins"])
 			if int(cost["scrap"]) > 0:
-				c_txt += " + 고철 %d" % int(cost["scrap"])
+				c_txt += "\n+ 고철 %d" % int(cost["scrap"])
 			buy_btn.text = c_txt
 			buy_btn.disabled = not can_buy
 			_style_arcade_btn(buy_btn, Color("#3a2614") if can_buy else Color("#1c1917"), Color("#f59e0b") if can_buy else Color("#57534e"), Color("#fde047") if can_buy else Color("#78716c"), 14)
 			buy_btn.pressed.connect(func():
 				if IncrementalState.buy_upgrade(uid):
 					AudioManager.play_sfx("anvil_strike", -5.0, 1.05)
+			)
+		row.add_child(buy_btn)
+
+
+func _build_prestige_panel_contents() -> void:
+	var pending: int = IncrementalState.get_pending_prestige_tokens()
+	var can_p: bool = IncrementalState.can_prestige()
+
+	var banner := PanelContainer.new()
+	banner.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.18, 0.06, 0.28, 0.95), Color("#e879f9"), 10))
+	_upgrade_list_box.add_child(banner)
+
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 8)
+	banner.add_child(bv)
+
+	var info_lbl := Label.new()
+	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / 500+" % [
+		IncrementalState.prestige_count,
+		IncrementalState.golden_tokens,
+		int(IncrementalState.run_coins),
+	]
+	info_lbl.add_theme_font_size_override("font_size", 15)
+	info_lbl.add_theme_color_override("font_color", Color("#f5d0fe"))
+	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bv.add_child(info_lbl)
+
+	var note_lbl := Label.new()
+	note_lbl.text = "※ 확장 시 코인·고철·일반 개조가 초기화되지만 [3D 트로피 도감 · 황금 토큰 · 영구 개조]는 영구 유지됩니다!"
+	note_lbl.add_theme_font_size_override("font_size", 13)
+	note_lbl.add_theme_color_override("font_color", Color("#d8b4fe"))
+	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bv.add_child(note_lbl)
+
+	var reset_btn := Button.new()
+	reset_btn.custom_minimum_size = Vector2(0, 44)
+	if can_p:
+		reset_btn.text = "★ 지금 점포 확장 실행 -> 황금 토큰 +%d 획득!" % pending
+		_style_arcade_btn(reset_btn, Color("#701a75"), Color("#f472b6"), Color("#fde047"), 16)
+	else:
+		reset_btn.text = "점포 확장 잠김 (이번 런 누적 코인 500 이상 필요)"
+		reset_btn.disabled = true
+		_style_arcade_btn(reset_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 14)
+	reset_btn.pressed.connect(func():
+		var gained: int = IncrementalState.perform_prestige()
+		if gained > 0:
+			AudioManager.play_sfx("jackpot", 1.15)
+	)
+	bv.add_child(reset_btn)
+
+	for u in UpgradeTreeData.PRESTIGE_UPGRADES:
+		var uid: String = String(u["id"])
+		var lv: int = IncrementalState.get_prestige_level(uid)
+		var max_lv: int = int(u["max_level"])
+		var cost: int = UpgradeTreeData.get_prestige_cost(uid, lv)
+		var can_buy: bool = IncrementalState.can_buy_prestige_upgrade(uid)
+
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.14, 0.08, 0.20, 0.92) if can_buy else Color(0.08, 0.06, 0.08, 0.88), Color("#e879f9") if can_buy else Color("#57534e"), 8))
+		_upgrade_list_box.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+
+		var name_lbl := Label.new()
+		name_lbl.text = "★ %s  %s (%d/%d)" % [String(u["name"]), _format_level_pips(lv, max_lv), lv, max_lv]
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_color_override("font_color", Color("#fde047") if can_buy else Color("#f5d0fe"))
+		info.add_child(name_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.text = String(u["desc"])
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 13)
+		desc_lbl.add_theme_color_override("font_color", Color("#d6d3d1"))
+		info.add_child(desc_lbl)
+
+		var buy_btn := Button.new()
+		buy_btn.custom_minimum_size = Vector2(140, 44)
+		if lv >= max_lv:
+			buy_btn.text = "MAX 완료"
+			buy_btn.disabled = true
+			_style_arcade_btn(buy_btn, Color("#14532d"), Color("#4ade80"), Color("#bbf7d0"), 14)
+		else:
+			buy_btn.text = "토큰 %d" % cost
+			buy_btn.disabled = not can_buy
+			_style_arcade_btn(buy_btn, Color("#581c87") if can_buy else Color("#1c1917"), Color("#f472b6") if can_buy else Color("#57534e"), Color("#fde047") if can_buy else Color("#78716c"), 15)
+			buy_btn.pressed.connect(func():
+				if IncrementalState.buy_prestige_upgrade(uid):
+					AudioManager.play_sfx("anvil_strike", -4.0, 1.22)
 			)
 		row.add_child(buy_btn)
 
@@ -545,6 +847,9 @@ func _show_shift_summary(summary: Dictionary) -> void:
 	]
 	if float(summary.get("vacuum_coins", 0.0)) > 0.0:
 		txt += "\n구티어 자동 수거 드론: +%d 코인" % int(summary["vacuum_coins"])
+	var pend: int = int(summary.get("pending_tokens", 0))
+	if pend > 0:
+		txt += "\n★ 점포 확장 가능! 지금 환생 시 황금 토큰 +%d" % pend
 	_shift_summary_lbl.text = txt
 	_shift_modal.visible = true
 
@@ -561,9 +866,20 @@ func _refresh_hud() -> void:
 		return
 	_lbl_coins.text = "코인 %d (+%.1f/s)" % [int(IncrementalState.coins), IncrementalState.get_passive_cps()]
 	_lbl_scrap.text = "고철 %d" % IncrementalState.scrap
+	_lbl_tokens.visible = (IncrementalState.golden_tokens > 0 or IncrementalState.prestige_count > 0)
+	_lbl_tokens.text = "토큰 %d" % IncrementalState.golden_tokens
 	_lbl_energy.text = "EN %d/%d (교대#%d)" % [IncrementalState.energy_left, IncrementalState.get_max_energy(), IncrementalState.shift_number]
 	_lbl_capacity.text = "인양 %.2fkg" % IncrementalState.get_lift_capacity_kg()
 	_lbl_trophies.text = "도감 %d/%d" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
+
+	if _btn_prestige != null:
+		var pend: int = IncrementalState.get_pending_prestige_tokens()
+		if pend > 0:
+			_btn_prestige.text = "확장 +%d!" % pend
+			_style_arcade_btn(_btn_prestige, Color("#701a75"), Color("#fde047"), Color("#fde047"), 14)
+		else:
+			_btn_prestige.text = "확장 [P]"
+			_style_arcade_btn(_btn_prestige, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
 
 	if IncrementalState.get_upgrade_level("auto_claw_ai") <= 0:
 		_btn_auto.text = "오토 잠김"

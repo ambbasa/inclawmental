@@ -44,6 +44,8 @@ func get_prize_counts() -> Dictionary:
 		"capsule_metal_hex": 0,
 		"capsule_tumbler": 0,
 		"plush_box": 0,
+		"gold_bullion": 0,
+		"bouncy_orb": 0,
 	}
 	for entry in _capsules:
 		var pk := String(entry.get("phys_key", "capsule_standard"))
@@ -210,7 +212,7 @@ func respawn_bin_capsules() -> void:
 	var cap_variants: Array[String] = []
 	for _k in range(total):
 		var sk: String = CabinetTierData.pick_shell_key(tier_id, IncrementalState.rng)
-		if sk == "plush_box":
+		if sk in ["plush_box", "gold_bullion"]:
 			box_variants.append(sk)
 		else:
 			cap_variants.append(sk)
@@ -221,7 +223,7 @@ func respawn_bin_capsules() -> void:
 	for _e in range(extra_boxes):
 		box_variants.append("plush_box")
 
-	var prio_map: Dictionary = {"capsule_metal_hex": 0, "capsule_tumbler": 1, "capsule_ring": 2, "capsule_standard": 3}
+	var prio_map: Dictionary = {"capsule_metal_hex": 0, "capsule_tumbler": 1, "bouncy_orb": 2, "capsule_ring": 3, "capsule_standard": 4}
 	cap_variants.sort_custom(func(a: String, b: String) -> bool: return int(prio_map.get(a, 3)) < int(prio_map.get(b, 3)))
 
 	# 1) Spawn round capsules in the main bin area (avoiding the chute & box stack mound)
@@ -240,7 +242,7 @@ func respawn_bin_capsules() -> void:
 	# 2) Spawn stackable plush_box prizes in a 3-4 layer teetering pyramid right beside the chute lip!
 	var stack_slots: Array[Vector3] = _build_chute_pyramid_slots(box_variants.size())
 	for b_i in range(box_variants.size()):
-		_spawn_single_prize(cap_variants.size() + b_i, "plush_box", stack_slots[b_i], mass_scale, pool, native_pool)
+		_spawn_single_prize(cap_variants.size() + b_i, box_variants[b_i], stack_slots[b_i], mass_scale, pool, native_pool)
 
 
 func _build_chute_pyramid_slots(count: int) -> Array[Vector3]:
@@ -340,17 +342,26 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		bcs.shape = bsh
 		rb.add_child(bcs)
 
-		# Collector-grade clear acrylic showcase box + dark walnut base plinth + thin antique-brass edge trim
-		var box_col: Color = cap_palette[idx % cap_palette.size()]
+		var is_bullion: bool = (pkey == "gold_bullion")
+		# Collector-grade clear acrylic showcase box (or gleaming metallic gold bullion ingot)
+		var box_col: Color = Color("#fbbf24") if is_bullion else cap_palette[idx % cap_palette.size()]
 		var base_mi := MeshInstance3D.new()
 		var base_mesh := BoxMesh.new()
-		base_mesh.size = Vector3(bsize.x * 0.96, 0.038, bsize.z * 0.96)
+		base_mesh.size = Vector3(bsize.x * 0.97, 0.068 if is_bullion else 0.038, bsize.z * 0.97)
 		base_mi.mesh = base_mesh
-		base_mi.position = Vector3(0.0, -bsize.y * 0.5 + 0.019, 0.0)
+		base_mi.position = Vector3(0.0, -bsize.y * 0.5 + (0.034 if is_bullion else 0.019), 0.0)
 		var base_mat := StandardMaterial3D.new()
-		base_mat.albedo_color = Color(box_col.r * 0.55, box_col.g * 0.55, box_col.b * 0.55, 1.0)
-		base_mat.roughness = 0.36
-		base_mat.metallic = 0.16
+		if is_bullion:
+			base_mat.albedo_color = Color("#f59e0b")
+			base_mat.roughness = 0.18
+			base_mat.metallic = 0.92
+			base_mat.emission_enabled = true
+			base_mat.emission = Color("#b45309")
+			base_mat.emission_energy_multiplier = 0.45
+		else:
+			base_mat.albedo_color = Color(box_col.r * 0.55, box_col.g * 0.55, box_col.b * 0.55, 1.0)
+			base_mat.roughness = 0.36
+			base_mat.metallic = 0.16
 		base_mi.material_override = base_mat
 		base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		rb.add_child(base_mi)
@@ -361,9 +372,9 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		box_mi.mesh = box_mesh
 		box_mi.position = Vector3(0.0, 0.018, 0.0)
 		var box_mat := StandardMaterial3D.new()
-		box_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.16)
+		box_mat.albedo_color = Color(1.0, 0.88, 0.45, 0.24) if is_bullion else Color(0.92, 0.96, 1.0, 0.16)
 		box_mat.roughness = 0.06
-		box_mat.metallic = 0.10
+		box_mat.metallic = 0.35 if is_bullion else 0.10
 		box_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		box_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		box_mi.material_override = box_mat
@@ -426,6 +437,7 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		"capsule_ring": [Color(0.74, 0.44, 0.14, 0.72), Color(0.68, 0.16, 0.24, 0.72)],
 		"capsule_metal_hex": [Color(0.36, 0.20, 0.58, 0.72), Color(0.14, 0.36, 0.64, 0.72)],
 		"capsule_tumbler": [Color(0.12, 0.48, 0.36, 0.72), Color(0.14, 0.44, 0.52, 0.72)],
+		"bouncy_orb": [Color(0.08, 0.78, 0.88, 0.78), Color(0.86, 0.24, 0.68, 0.78)],
 	}
 	var cup_col: Color = (variant_pastel[pkey] as Array)[idx % 2] if variant_pastel.has(pkey) else cap_palette[idx % cap_palette.size()]
 	_capsules.append({
@@ -510,13 +522,21 @@ func check_chute_captures() -> bool:
 			_capsules.remove_at(i)
 
 			var res: Dictionary = IncrementalState.on_capsule_extracted(prize_id, pkey, cap_mass)
-			var is_special: bool = bool(res.get("is_new_trophy", false)) or String(res.get("variant", "normal")) != "normal"
+			var av_c: int = int(res.get("avalanche_count", 1))
+			var is_special: bool = bool(res.get("is_new_trophy", false)) or String(res.get("variant", "normal")) != "normal" or pkey == "gold_bullion" or av_c >= 2
+			var use_hit_stop: bool = (av_c >= 2) or String(res.get("variant", "normal")) != "normal" or pkey == "gold_bullion"
+			var stop_dur: float = 0.075 if (av_c >= 3 or String(res.get("variant", "normal")) == "holo") else 0.048
+			var pitch_val: float = 1.0 + 0.11 * float(mini(av_c - 1, 5)) + (0.08 if is_special else 0.0)
 			FeedbackBus.trigger("large" if is_special else "medium", Vector3.ZERO, {
 				"sfx": "jackpot" if is_special else "chute_win",
-				"pitch": 1.10 if is_special else 1.0,
-				"trauma_scale": 0.65 if is_special else 0.9,
-				"skip_hit_stop": true,
+				"pitch": pitch_val,
+				"trauma_scale": 0.95 if (av_c >= 2 or pkey == "gold_bullion") else (0.72 if is_special else 0.65),
+				"skip_hit_stop": not use_hit_stop,
+				"hit_stop": stop_dur if use_hit_stop else 0.0,
+				"slow_scale": 0.18,
 			})
+			var zoom_d: float = -3.4 if av_c >= 3 else (-2.2 if is_special else -1.1)
+			EventBus.camera_zoom_punch_requested.emit(zoom_d, 0.22)
 			last_capture_batch.append(res)
 			EventBus.prize_captured.emit(res)
 

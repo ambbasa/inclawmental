@@ -21,6 +21,7 @@ func _initialize() -> void:
 		"test_trophy_shelf_passive_cps",
 		"test_tier_unlock_and_save_roundtrip",
 		"test_phase2_stack_nudge_and_avalanche",
+		"test_phase3_prestige_and_specialty_shells",
 		"test_30_shift_progression_simulation",
 	]:
 		var ok: Variant = call(t)
@@ -224,4 +225,61 @@ func test_phase2_stack_nudge_and_avalanche() -> bool:
 	assert_eq(float(r2["avalanche_mult"]), 1.5, "2nd rapid capture mult=1.5")
 	assert_eq(int(r3["avalanche_count"]), 3, "3rd rapid capture avalanche_count=3")
 	assert_eq(float(r3["avalanche_mult"]), 2.5, "3rd rapid capture mult=2.5")
+	return true
+
+
+func test_phase3_prestige_and_specialty_shells() -> bool:
+	assert_true(PrizeCatalog.CAPSULE_PHYSICS.has("gold_bullion"), "gold_bullion shell exists")
+	assert_true(PrizeCatalog.CAPSULE_PHYSICS.has("bouncy_orb"), "bouncy_orb shell exists")
+	var gb: Dictionary = PrizeCatalog.CAPSULE_PHYSICS["gold_bullion"]
+	var bo: Dictionary = PrizeCatalog.CAPSULE_PHYSICS["bouncy_orb"]
+	assert_true(bool(gb["is_box"]) and bool(gb["magnetic"]) and float(gb["mass"]) >= 1.5, "gold_bullion is heavy magnetic box")
+	assert_true(float(bo["bounce"]) >= 0.55 and not bool(bo["is_box"]), "bouncy_orb is high-bounce sphere")
+	assert_eq(UpgradeTreeData.PRESTIGE_UPGRADES.size(), 5, "5 permanent prestige upgrades")
+
+	_inc.reset_fresh()
+	assert_eq(_inc.get_pending_prestige_tokens(), 0, "0 prestige tokens below 500 run_coins")
+	assert_true(not _inc.can_prestige(), "cannot prestige at start")
+
+	# Discover trophy & earn > 500 run_coins
+	_inc.on_capsule_extracted("hero_warrior", "gold_bullion", 1.85)
+	_inc.coins = 2000.0
+	_inc.run_coins = 2000.0
+	_inc.buy_upgrade("motor_torque")
+	var pend: int = _inc.get_pending_prestige_tokens()
+	assert_true(pend >= 2, "at least 2 prestige tokens at 2000 run_coins")
+
+	var earned: int = _inc.perform_prestige()
+	assert_eq(earned, pend, "perform_prestige awards exact pending tokens")
+	assert_eq(_inc.prestige_count, 1, "prestige_count incremented to 1")
+	assert_eq(_inc.golden_tokens, pend, "golden_tokens credited")
+	assert_eq(_inc.get_upgrade_level("motor_torque"), 0, "regular upgrades reset on prestige")
+	assert_true(_inc.trophy_collection.has("hero_warrior"), "trophy collection preserved on prestige")
+
+	# Buy permanent prestige upgrades
+	var mult0: float = _inc.get_coin_payout_mult()
+	var cap0: float = _inc.get_lift_capacity_kg()
+	assert_true(_inc.buy_prestige_upgrade("prestige_golden_payout"), "buy prestige_golden_payout")
+	assert_true(_inc.get_coin_payout_mult() > mult0 * 1.45, "prestige payout +50% applied")
+	assert_true(_inc.buy_prestige_upgrade("prestige_titan_winch"), "buy prestige_titan_winch")
+	assert_true(_inc.get_lift_capacity_kg() > cap0 + 0.40, "prestige titan winch +0.45kg applied")
+
+	# Give tokens for shockwave & omni magnet & lucky prism
+	_inc.golden_tokens += 10
+	var rad0: float = _inc.get_nudge_radius()
+	assert_true(_inc.buy_prestige_upgrade("prestige_shockwave_nudge"), "buy prestige_shockwave_nudge")
+	assert_true(_inc.get_nudge_radius() > rad0 + 0.20, "nudge radius expanded")
+	assert_true(_inc.buy_prestige_upgrade("prestige_omni_magnet"), "buy prestige_omni_magnet")
+	assert_true(_inc.get_mod_level("magnet_coil") >= 1, "omni magnet grants permanent magnet_coil")
+	assert_true(_inc.buy_prestige_upgrade("prestige_lucky_prism"), "buy prestige_lucky_prism")
+	assert_true(_inc.get_rare_variant_bonus() >= 0.04, "lucky prism adds +4% rare bonus")
+
+	# Save/load roundtrip preserves prestige data
+	var snap: Dictionary = _inc.to_dict()
+	_inc.reset_fresh()
+	assert_eq(_inc.prestige_count, 0, "reset clears prestige_count")
+	_inc.from_dict(snap)
+	assert_eq(_inc.prestige_count, 1, "restored prestige_count")
+	assert_eq(_inc.get_prestige_level("prestige_golden_payout"), 1, "restored prestige_levels")
+	_save.clear_save()
 	return true

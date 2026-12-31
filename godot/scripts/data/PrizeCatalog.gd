@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Inclawmental 3D Figurine & Capsule Shell Catalog.
 ## Reuses all 13 verified 3D GLB models from res://assets/capsule_lod/ across 3 playable tiers.
+## Phase 3 adds 2 specialty physics shells: gold_bullion (heavy high-payout ingot box) & bouncy_orb (chain ricochet).
 
 const CAPSULE_PHYSICS: Dictionary = {
 	"plush_box": {
@@ -17,6 +18,31 @@ const CAPSULE_PHYSICS: Dictionary = {
 		"ring_loop": false,
 		"scrap_chance": 0.10,
 		"value_mult": 1.50,
+	},
+	"gold_bullion": {
+		"label": "황금 주괴 블록",
+		"mass": 1.85,
+		"friction": 0.72,
+		"bounce": 0.04,
+		"radius": 0.19,
+		"is_box": true,
+		"box_size": Vector3(0.32, 0.22, 0.32),
+		"magnetic": true,
+		"ring_loop": false,
+		"scrap_chance": 0.65,
+		"value_mult": 4.20,
+	},
+	"bouncy_orb": {
+		"label": "연쇄 탄성 구체",
+		"mass": 0.40,
+		"friction": 0.38,
+		"bounce": 0.62,
+		"radius": 0.185,
+		"is_box": false,
+		"magnetic": false,
+		"ring_loop": false,
+		"scrap_chance": 0.15,
+		"value_mult": 1.75,
 	},
 	"capsule_standard": {
 		"label": "표준 봉제 캡슐",

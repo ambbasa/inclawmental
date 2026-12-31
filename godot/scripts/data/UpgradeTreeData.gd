@@ -1,9 +1,9 @@
 class_name UpgradeTreeData
 extends RefCounted
 
-## 6-Axis × 3-Node = 18 Core Mechanical Upgrades for Inclawmental Phase 1.
+## 6-Axis × 21 Core Mechanical Upgrades + 5 Permanent Prestige (Arcade Expansion) Upgrades.
 ## Zero dead-zone %-only fillers: every single node visibly modifies 3D physics, lift capacity,
-## chute payout, or automation behavior.
+## chute payout, prestige tokens, or automation behavior.
 
 const CATEGORIES: Array[Dictionary] = [
 	{"id": "torque", "label": "1. 토크", "accent": Color("#22d3ee")},
@@ -20,7 +20,7 @@ const UPGRADES: Array[Dictionary] = [
 		"id": "motor_torque",
 		"category": "torque",
 		"name": "고토크 윈치 모터",
-		"desc": "인양 한계 질량 +0.55kg / Lv (무거운 T2·T3 크레이트 인양 필수)",
+		"desc": "인양 한계 질량 +0.55kg / Lv (무거운 T2·T3 크레이트·황금 주괴 인양 필수)",
 		"max_level": 6,
 		"base_coins": 18.0,
 		"growth": 1.65,
@@ -96,7 +96,7 @@ const UPGRADES: Array[Dictionary] = [
 		"id": "magnet_coil",
 		"category": "special",
 		"name": "전자석 코일 링",
-		"desc": "주철·텀블러 자성 캡슐을 집게 중심으로 끌어당김",
+		"desc": "주철·텀블러·황금 주괴 자성 경품을 집게 중심으로 끌어당김",
 		"max_level": 3,
 		"base_coins": 80.0,
 		"growth": 2.1,
@@ -128,7 +128,6 @@ const UPGRADES: Array[Dictionary] = [
 		"scrap_step": 0,
 		"prereq": "",
 	},
-
 	{
 		"id": "nudge_sweeper",
 		"category": "special",
@@ -159,7 +158,7 @@ const UPGRADES: Array[Dictionary] = [
 		"id": "energy_cells",
 		"category": "mobility",
 		"name": "대용량 교대 배터리",
-		"desc": "1교대당 뽑기 에너지 +2 / Lv (기본 10 → 최대 20)",
+		"desc": "1교대당 뽑기 에너지 +2 / Lv (기본 10 -> 최대 20)",
 		"max_level": 5,
 		"base_coins": 30.0,
 		"growth": 1.75,
@@ -217,7 +216,6 @@ const UPGRADES: Array[Dictionary] = [
 		"scrap_step": 0,
 		"prereq": "",
 	},
-
 	{
 		"id": "stack_density",
 		"category": "chute",
@@ -282,6 +280,44 @@ const UPGRADES: Array[Dictionary] = [
 	},
 ]
 
+const PRESTIGE_UPGRADES: Array[Dictionary] = [
+	{
+		"id": "prestige_golden_payout",
+		"name": "황금 감정 배율",
+		"desc": "모든 경품 추출 코인 및 진열장 패시브 CPS 영구 +50% / Lv",
+		"max_level": 5,
+		"costs": [1, 2, 3, 4, 6],
+	},
+	{
+		"id": "prestige_titan_winch",
+		"name": "티탄 윈치 코어",
+		"desc": "기본 인양 한계 +0.45kg / Lv & 환생 직후 시작 코인 +40 / Lv",
+		"max_level": 4,
+		"costs": [1, 2, 3, 5],
+	},
+	{
+		"id": "prestige_shockwave_nudge",
+		"name": "충격파 툭치기 코일",
+		"desc": "툭 치기[E] 충격 반경 +0.25m & 밀어내기 힘 +35% / Lv (초대형 산사태)",
+		"max_level": 3,
+		"costs": [2, 3, 5],
+	},
+	{
+		"id": "prestige_omni_magnet",
+		"name": "전천후 자성 헤드",
+		"desc": "영구 전자석 코일 +1 Lv 기본 장착 (환생 직후부터 황금 주괴·주철 흡인)",
+		"max_level": 3,
+		"costs": [2, 4, 6],
+	},
+	{
+		"id": "prestige_lucky_prism",
+		"name": "홀로그램 프리즘 조명",
+		"desc": "GOLD/HOLO 희귀 변종 출현 확률 +4% / Lv (기본 10% -> 최대 22%)",
+		"max_level": 3,
+		"costs": [2, 4, 6],
+	},
+]
+
 
 static func get_upgrade_def(upgrade_id: String) -> Dictionary:
 	for u in UPGRADES:
@@ -311,3 +347,20 @@ static func get_cost(upgrade_id: String, current_level: int) -> Dictionary:
 	if scrap_base > 0 or (scrap_step > 0 and current_level > 0):
 		scrap_cost = scrap_base + scrap_step * current_level
 	return {"coins": coins_cost, "scrap": scrap_cost}
+
+
+static func get_prestige_def(upgrade_id: String) -> Dictionary:
+	for u in PRESTIGE_UPGRADES:
+		if String(u["id"]) == upgrade_id:
+			return u
+	return {}
+
+
+static func get_prestige_cost(upgrade_id: String, current_level: int) -> int:
+	var u: Dictionary = get_prestige_def(upgrade_id)
+	if u.is_empty():
+		return 9999
+	var costs: Array = u.get("costs", [1])
+	if current_level < 0 or current_level >= costs.size():
+		return 9999
+	return int(costs[current_level])

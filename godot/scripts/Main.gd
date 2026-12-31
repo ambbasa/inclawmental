@@ -123,6 +123,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_side_view()
 		elif kev.keycode == KEY_U or kev.keycode == KEY_TAB:
 			hud.toggle_upgrade_modal()
+		elif kev.keycode == KEY_P:
+			hud.open_prestige_tab()
 
 
 func _physics_process(_delta: float) -> void:
