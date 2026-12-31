@@ -20,6 +20,7 @@ var _lbl_tokens: Label
 var _lbl_energy: Label
 var _lbl_capacity: Label
 var _lbl_trophies: Label
+var _lbl_synergy: Label
 var _btn_auto: Button
 var _btn_prestige: Button
 var _tier_buttons: Dictionary = {}
@@ -56,6 +57,9 @@ var _shift_title_lbl: Label
 var _shift_summary_lbl: Label
 var _btn_double_or_nothing: Button
 var _btn_next_shift: Button
+var _synergy_header_lbl: Label
+var _synergy_card_row: HBoxContainer
+var _synergy_card_buttons: Dictionary = {}
 var _double_banner: PanelContainer
 var _double_banner_lbl: Label
 var _double_banner_sb: StyleBoxFlat
@@ -304,6 +308,12 @@ func _build_top_bar() -> void:
 		)
 		_top_row2.add_child(btn)
 		_tier_buttons[tid] = btn
+
+	_lbl_synergy = Label.new()
+	_lbl_synergy.add_theme_font_size_override("font_size", 13)
+	_lbl_synergy.add_theme_color_override("font_color", Color("#38bdf8"))
+	_lbl_synergy.visible = false
+	_top_row2.add_child(_lbl_synergy)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -697,10 +707,10 @@ func _build_double_banner() -> void:
 func _build_shift_summary_modal() -> void:
 	_shift_modal = PanelContainer.new()
 	_shift_modal.set_anchors_preset(Control.PRESET_CENTER)
-	_shift_modal.offset_left = -260.0
-	_shift_modal.offset_right = 260.0
-	_shift_modal.offset_top = -225.0
-	_shift_modal.offset_bottom = 225.0
+	_shift_modal.offset_left = -315.0
+	_shift_modal.offset_right = 315.0
+	_shift_modal.offset_top = -270.0
+	_shift_modal.offset_bottom = 270.0
 	_shift_modal.visible = false
 	_shift_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.07, 0.05, 0.97), Color("#f59e0b"), 12))
 	add_child(_shift_modal)
@@ -720,6 +730,18 @@ func _build_shift_summary_modal() -> void:
 	_shift_summary_lbl.add_theme_font_size_override("font_size", 15)
 	_shift_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_shift_summary_lbl)
+
+	_synergy_header_lbl = Label.new()
+	_synergy_header_lbl.text = "◆ 다음 교대 물리 시너지 모듈 선택 (3택 1)"
+	_synergy_header_lbl.add_theme_font_size_override("font_size", 14)
+	_synergy_header_lbl.add_theme_color_override("font_color", Color("#38bdf8"))
+	_synergy_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_synergy_header_lbl)
+
+	_synergy_card_row = HBoxContainer.new()
+	_synergy_card_row.add_theme_constant_override("separation", 8)
+	_synergy_card_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(_synergy_card_row)
 
 	_btn_double_or_nothing = Button.new()
 	_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 시 코인 x2)"
@@ -1149,7 +1171,52 @@ func _show_shift_summary(summary: Dictionary) -> void:
 	if _btn_next_shift != null:
 		_btn_next_shift.text = "안전 정산 · 다음 교대" if can_double else "다음 교대 시작"
 
+	_rebuild_synergy_cards(summary.get("synergy_choices", []), String(summary.get("selected_synergy", "")))
 	_shift_modal.visible = true
+
+
+func _rebuild_synergy_cards(choices: Array, selected_id: String) -> void:
+	if _synergy_card_row == null:
+		return
+	for child in _synergy_card_row.get_children():
+		child.queue_free()
+	_synergy_card_buttons.clear()
+	var has_choices: bool = choices.size() > 0
+	if _synergy_header_lbl != null:
+		_synergy_header_lbl.visible = has_choices
+	_synergy_card_row.visible = has_choices
+	if not has_choices:
+		return
+	for raw_id in choices:
+		var mid: String = String(raw_id)
+		var mdef: Dictionary = SynergyModuleData.get_module(mid)
+		if mdef.is_empty():
+			continue
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(186, 92)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.pressed.connect(func():
+			if IncrementalState.select_next_synergy(mid):
+				_update_synergy_card_styles(mid)
+		)
+		_synergy_card_row.add_child(btn)
+		_synergy_card_buttons[mid] = btn
+	_update_synergy_card_styles(selected_id)
+
+
+func _update_synergy_card_styles(selected_id: String) -> void:
+	for mid in _synergy_card_buttons.keys():
+		var btn: Button = _synergy_card_buttons[mid]
+		var mdef: Dictionary = SynergyModuleData.get_module(String(mid))
+		var is_sel: bool = (String(mid) == selected_id)
+		var tag_str: String = "[★ 선택됨]" if is_sel else ("[%s]" % String(mdef.get("tag", "")))
+		btn.text = "%s %s\n%s" % [tag_str, String(mdef.get("short_name", mid)), String(mdef.get("desc", ""))]
+		var accent := Color(String(mdef.get("color", "#38bdf8")))
+		if is_sel:
+			_style_arcade_btn(btn, Color(0.18, 0.24, 0.12, 0.98), Color("#fde047"), Color("#fef08a"), 13)
+		else:
+			_style_arcade_btn(btn, Color(0.11, 0.10, 0.09, 0.95), accent, Color("#f5f5f4"), 13)
 
 
 func _show_toast(msg: String, accent: Color) -> void:
@@ -1174,6 +1241,15 @@ func _refresh_hud() -> void:
 		_lbl_energy.add_theme_color_override("font_color", Color("#86efac"))
 	_lbl_capacity.text = "인양 %.2fkg" % IncrementalState.get_lift_capacity_kg()
 	_lbl_trophies.text = "도감 %d/%d" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
+	if _lbl_synergy != null:
+		if IncrementalState.active_synergy_id != "":
+			var mdef: Dictionary = SynergyModuleData.get_module(IncrementalState.active_synergy_id)
+			_lbl_synergy.visible = not mdef.is_empty()
+			if not mdef.is_empty():
+				_lbl_synergy.text = "★ 모듈: %s" % String(mdef["short_name"])
+				_lbl_synergy.add_theme_color_override("font_color", Color(String(mdef["color"])))
+		else:
+			_lbl_synergy.visible = false
 
 	if _btn_prestige != null:
 		var pend: int = IncrementalState.get_pending_prestige_tokens()

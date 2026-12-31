@@ -18,6 +18,7 @@ func _initialize() -> void:
 		"test_step1_clockwork_catalog_buffs_sets_and_pity",
 		"test_step2_and_step3_perfect_snap_and_overdrive_fever",
 		"test_step4_press_your_luck_double_or_nothing",
+		"test_step5_shift_synergy_modules_3pick1",
 		"test_upgrade_tree_integrity",
 		"test_overload_torque_threshold",
 		"test_shift_loop_and_combo_refund",
@@ -60,6 +61,7 @@ func test_all_scripts_compile() -> bool:
 		"res://autoload/AudioManager.gd",
 		"res://autoload/FeedbackBus.gd",
 		"res://scripts/data/PrizeCatalog.gd",
+		"res://scripts/data/SynergyModuleData.gd",
 		"res://scripts/data/CabinetTierData.gd",
 		"res://scripts/data/UpgradeTreeData.gd",
 		"res://scripts/stages/StageBase.gd",
@@ -450,6 +452,56 @@ func test_step4_press_your_luck_double_or_nothing() -> bool:
 	assert_eq(_inc.coins, 0.0, "coins clamped at 0.0 on loss")
 	assert_eq(_inc.double_or_nothing_delta, -30.0, "loss delta matches clamped deduction")
 	assert_true(_inc.is_shift_summary_open, "final shift summary reopened after loss")
+
+	_save.clear_save()
+	return true
+
+
+func test_step5_shift_synergy_modules_3pick1() -> bool:
+	_inc.reset_fresh()
+	assert_eq(_inc.active_synergy_id, "", "no active synergy on fresh start")
+
+	# Roll 3 distinct choices across 3 tags
+	var choices: Array[String] = SynergyModuleData.roll_choices(_inc.rng, 3)
+	assert_eq(choices.size(), 3, "rolls exactly 3 synergy modules")
+	assert_true(choices[0] != choices[1] and choices[1] != choices[2] and choices[0] != choices[2], "all 3 synergy choices distinct")
+
+	# Simulate shift end -> pending_synergy_choices populated
+	_inc.energy_left = 0
+	_inc.on_drop_turn_finished(false)
+	assert_eq(_inc.pending_synergy_choices.size(), 3, "shift end populates 3 pending synergy choices")
+
+	# Select titan_hydraulic explicitly and verify lift + friction boost on next shift
+	var base_lift: float = _inc.get_lift_capacity_kg()
+	var base_fric: float = _inc.get_prong_friction_mult()
+	_inc.pending_synergy_choices.assign(["titan_hydraulic", "fever_capacitor", "vip_jackpot"])
+	assert_true(_inc.select_next_synergy("titan_hydraulic"), "select_next_synergy accepts valid pending choice")
+	_inc.start_new_shift(true)
+	assert_eq(_inc.active_synergy_id, "titan_hydraulic", "titan_hydraulic activated on next shift")
+	assert_true(_inc.get_lift_capacity_kg() > base_lift * 1.40, "titan_hydraulic boosts lift capacity +45%")
+	assert_true(_inc.get_prong_friction_mult() > base_fric * 1.30, "titan_hydraulic boosts prong friction +35%")
+
+	# Verify fever_capacitor grants +45% immediate fever & +50% charge rate
+	_inc.pending_synergy_choices.assign(["titan_hydraulic", "fever_capacitor", "vip_jackpot"])
+	assert_true(_inc.select_next_synergy("fever_capacitor"), "select fever_capacitor")
+	_inc.start_new_shift(true)
+	assert_true(absf(_inc.fever_gauge - 45.0) < 0.01, "fever_capacitor starts shift with 45% fever")
+	_inc.add_fever_charge(20.0)
+	assert_true(absf(_inc.fever_gauge - 75.0) < 0.01, "fever_capacitor boosts fever charge by +50% (20 -> 30)")
+
+	# Verify vip_jackpot boosts coin payout +55% and reduces max energy by 1
+	var base_en: int = 10 + _inc.get_upgrade_level("energy_cells") * 2
+	_inc.pending_synergy_choices.assign(["titan_hydraulic", "fever_capacitor", "vip_jackpot"])
+	assert_true(_inc.select_next_synergy("vip_jackpot"), "select vip_jackpot")
+	_inc.start_new_shift(true)
+	assert_eq(_inc.energy_left, base_en - 1, "vip_jackpot reduces shift energy by 1")
+	assert_true(_inc.get_coin_payout_mult() >= 1.54, "vip_jackpot boosts coin payout +55%")
+
+	# Verify save/load preserves active_synergy_id
+	var snap: Dictionary = _inc.to_dict()
+	_inc.reset_fresh()
+	_inc.from_dict(snap)
+	assert_eq(_inc.active_synergy_id, "vip_jackpot", "active_synergy_id roundtrips through save/load")
 
 	_save.clear_save()
 	return true

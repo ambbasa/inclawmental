@@ -63,6 +63,11 @@ var double_or_nothing_stake: float = 0.0
 var double_or_nothing_outcome: String = "" # "", "won", "lost"
 var double_or_nothing_delta: float = 0.0
 
+# Step 5: Shift-End Physics Synergy Modules (3-Pick-1 Roguelite Shift Buff)
+var active_synergy_id: String = ""
+var pending_synergy_choices: Array[String] = []
+var selected_next_synergy_id: String = ""
+
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
 
@@ -104,6 +109,9 @@ func reset_fresh() -> void:
 	double_or_nothing_stake = 0.0
 	double_or_nothing_outcome = ""
 	double_or_nothing_delta = 0.0
+	active_synergy_id = ""
+	pending_synergy_choices.clear()
+	selected_next_synergy_id = ""
 	start_new_shift(false)
 
 
@@ -287,7 +295,12 @@ func buy_prestige_upgrade(upgrade_id: String) -> bool:
 # --- Physical & Economic Computed Stats ---
 
 func get_max_energy() -> int:
-	return 10 + get_upgrade_level("energy_cells") * 2
+	var base_e: int = 10 + get_upgrade_level("energy_cells") * 2
+	if active_synergy_id == "overclock_servo":
+		base_e += 3
+	elif active_synergy_id == "vip_jackpot":
+		base_e -= 1
+	return maxi(1, base_e)
 
 
 func get_prestige_payout_mult() -> float:
@@ -308,22 +321,26 @@ func has_tier_set_bonus(tier_id: int) -> bool:
 
 
 func get_magnet_radius_mult() -> float:
-	return 1.0 + _get_trophy_buff_total("magnet_pct")
+	var syn: float = 1.55 if active_synergy_id == "magnet_vortex" else 1.0
+	return (1.0 + _get_trophy_buff_total("magnet_pct")) * syn
 
 
 func get_prong_friction_mult() -> float:
-	return 1.0 + _get_trophy_buff_total("friction_pct")
+	var syn: float = 1.35 if active_synergy_id == "titan_hydraulic" else 1.0
+	return (1.0 + _get_trophy_buff_total("friction_pct")) * syn
 
 
 func get_avalanche_window() -> float:
-	return 2.8 + (0.8 if has_tier_set_bonus(2) else 0.0)
+	var syn: float = 1.2 if active_synergy_id == "seismic_nudge" else (1.5 if active_synergy_id == "avalanche_amp" else 0.0)
+	return 2.8 + (0.8 if has_tier_set_bonus(2) else 0.0) + syn
 
 
 func get_lift_capacity_kg() -> float:
 	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55 + float(get_prestige_level("prestige_titan_winch")) * 0.45
 	var set_bonus: float = 0.15 if has_tier_set_bonus(1) else 0.0
 	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct") + set_bonus
-	return base_kg * trophy_bonus
+	var syn_mult: float = 1.45 if active_synergy_id == "titan_hydraulic" else 1.0
+	return base_kg * trophy_bonus * syn_mult
 
 
 func register_clamp_timing(grade: String) -> void:
@@ -337,10 +354,11 @@ func register_clamp_timing(grade: String) -> void:
 		perfect_clamp_active = false
 
 
-func add_fever_charge(amount: float) -> void:
+func add_fever_charge(amount: float, apply_synergy: bool = true) -> void:
 	if fever_active or amount <= 0.0:
 		return
-	fever_gauge = clampf(fever_gauge + amount, 0.0, 100.0)
+	var gain: float = amount * (1.50 if (apply_synergy and active_synergy_id == "fever_capacitor") else 1.0)
+	fever_gauge = clampf(fever_gauge + gain, 0.0, 100.0)
 	if fever_gauge >= 100.0:
 		start_fever()
 	else:
@@ -378,10 +396,13 @@ func tick_fever(delta: float) -> void:
 
 func get_gantry_speed_mult() -> float:
 	var fever_m: float = 1.65 if fever_active else 1.0
-	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m
+	var syn_m: float = 1.40 if active_synergy_id == "overclock_servo" else 1.0
+	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m * syn_m
 
 
 func get_low_voltage_chance() -> float:
+	if active_synergy_id == "magnet_vortex":
+		return 0.0
 	var tier_d: Dictionary = CabinetTierData.get_tier(current_tier)
 	var base_c: float = float(tier_d.get("low_voltage_chance", 0.12))
 	var stab_lv: int = get_upgrade_level("voltage_stabilizer")
@@ -406,7 +427,14 @@ func get_coin_payout_mult() -> float:
 	var trophy: float = 1.0 + _get_trophy_buff_total("coin_pct")
 	var royal_mult: float = 1.35 if has_tier_set_bonus(3) else 1.0
 	var fever_m: float = 2.0 if fever_active else 1.0
-	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult * fever_m
+	var syn_m: float = 1.0
+	if active_synergy_id == "golden_lens":
+		syn_m = 1.30
+	elif active_synergy_id == "scrap_furnace":
+		syn_m = 1.25
+	elif active_synergy_id == "vip_jackpot":
+		syn_m = 1.55
+	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult * fever_m * syn_m
 
 
 func get_trophy_shelf_capacity() -> int:
@@ -448,25 +476,29 @@ func get_extra_stack_count() -> int:
 func get_nudge_impulse_strength() -> float:
 	var base_n: float = 1.35 + float(get_upgrade_level("nudge_sweeper")) * 0.55
 	var p_mult: float = 1.0 + float(get_prestige_level("prestige_shockwave_nudge")) * 0.35
-	return base_n * p_mult
+	var syn_m: float = 1.70 if active_synergy_id == "seismic_nudge" else 1.0
+	return base_n * p_mult * syn_m
 
 
 func get_nudge_radius() -> float:
 	var base_r: float = 0.88 + float(get_prestige_level("prestige_shockwave_nudge")) * 0.25
-	return base_r * (1.15 if has_tier_set_bonus(1) else 1.0)
+	var syn_m: float = 1.35 if active_synergy_id == "seismic_nudge" else 1.0
+	return base_r * (1.15 if has_tier_set_bonus(1) else 1.0) * syn_m
 
 
 func get_rare_variant_bonus() -> float:
-	return float(get_prestige_level("prestige_lucky_prism")) * 0.04
+	var syn_b: float = 0.12 if active_synergy_id == "golden_lens" else 0.0
+	return float(get_prestige_level("prestige_lucky_prism")) * 0.04 + syn_b
 
 
 func get_avalanche_mult(count: int) -> float:
+	var syn_add: float = 0.7 if (count >= 2 and active_synergy_id == "avalanche_amp") else 0.0
 	if count >= 4:
-		return 4.0
+		return 4.0 + syn_add
 	elif count == 3:
-		return 2.5
+		return 2.5 + syn_add
 	elif count == 2:
-		return 1.5
+		return 1.5 + syn_add
 	return 1.0
 
 
@@ -536,6 +568,8 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		var trophy_s_mult: float = 1.0 + _get_trophy_buff_total("scrap_pct") + t2_set
 		var base_s: int = maxi(1, tier_scrap) if shell_key == "gold_bullion" else tier_scrap
 		earned_scrap = maxi(1, int(roundf(float(base_s + bonus_s) * trophy_s_mult)))
+		if active_synergy_id == "scrap_furnace":
+			earned_scrap *= 2
 
 	var earned_coils: int = int(tdef.get("coil_yield", 0)) if shell_key in ["capsule_metal_hex", "capsule_tumbler", "gold_bullion"] else 0
 
@@ -685,6 +719,10 @@ func _finish_current_shift() -> void:
 		run_coins += vac_coins
 		shift_coins_earned += vac_coins
 
+	# Step 5: Roll 3 Physics Synergy Modules once per shift end (preserved across Double-or-Nothing)
+	if pending_synergy_choices.is_empty():
+		pending_synergy_choices = SynergyModuleData.roll_choices(rng, 3)
+
 	var summary: Dictionary = {
 		"shift_number": shift_number,
 		"captures": shift_captures,
@@ -699,6 +737,8 @@ func _finish_current_shift() -> void:
 		"double_loss": get_double_or_nothing_loss_preview(),
 		"double_outcome": double_or_nothing_outcome,
 		"double_delta": double_or_nothing_delta,
+		"synergy_choices": pending_synergy_choices.duplicate(),
+		"selected_synergy": selected_next_synergy_id,
 	}
 	save_now()
 	if auto_claw_enabled:
@@ -709,9 +749,20 @@ func _finish_current_shift() -> void:
 		EventBus.shift_summary_requested.emit(summary)
 
 
+func select_next_synergy(mod_id: String) -> bool:
+	if not pending_synergy_choices.has(mod_id):
+		return false
+	selected_next_synergy_id = mod_id
+	AudioManager.play_sfx("joystick_click", 1.12, -3.0)
+	return true
+
+
 func start_new_shift(increment_num: bool = true) -> void:
 	if increment_num:
 		shift_number += 1
+	active_synergy_id = selected_next_synergy_id
+	selected_next_synergy_id = ""
+	pending_synergy_choices.clear()
 	energy_left = get_max_energy()
 	shift_coins_earned = 0.0
 	shift_scrap_earned = 0
@@ -726,6 +777,13 @@ func start_new_shift(increment_num: bool = true) -> void:
 	double_or_nothing_outcome = ""
 	double_or_nothing_delta = 0.0
 	is_shift_summary_open = false
+	if active_synergy_id == "fever_capacitor" and not fever_active:
+		add_fever_charge(45.0, false)
+	if active_synergy_id != "":
+		var mdef: Dictionary = SynergyModuleData.get_module(active_synergy_id)
+		if not mdef.is_empty():
+			EventBus.toast_requested.emit("★ 시너지 모듈 장착: %s" % String(mdef["name"]), Color(String(mdef["color"])))
+	EventBus.mods_changed.emit()
 	EventBus.shift_state_changed.emit()
 	EventBus.resources_changed.emit()
 
@@ -818,6 +876,7 @@ func to_dict() -> Dictionary:
 		"trophy_collection": trophy_collection.duplicate(true),
 		"auto_claw_enabled": auto_claw_enabled,
 		"pity_counter": pity_counter,
+		"active_synergy_id": active_synergy_id,
 	}
 
 
@@ -846,6 +905,8 @@ func from_dict(d: Dictionary) -> void:
 		else:
 			trophy_collection[new_pid] = rec
 	pity_counter = clampi(int(d.get("pity_counter", 0)), 0, PITY_THRESHOLD - 1)
+	var raw_syn: String = String(d.get("active_synergy_id", ""))
+	active_synergy_id = raw_syn if SynergyModuleData.MODULES.has(raw_syn) else ""
 	current_tier = int(d.get("current_tier", 1))
 	unlocked_tiers.clear()
 	var raw_tiers: Array = d.get("unlocked_tiers", [1])
