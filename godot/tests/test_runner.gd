@@ -19,6 +19,7 @@ func _initialize() -> void:
 		"test_step2_and_step3_perfect_snap_and_overdrive_fever",
 		"test_step4_press_your_luck_double_or_nothing",
 		"test_step5_shift_synergy_modules_3pick1",
+		"test_step6_offline_passive_earnings_and_cap",
 		"test_upgrade_tree_integrity",
 		"test_overload_torque_threshold",
 		"test_shift_loop_and_combo_refund",
@@ -502,6 +503,49 @@ func test_step5_shift_synergy_modules_3pick1() -> bool:
 	_inc.reset_fresh()
 	_inc.from_dict(snap)
 	assert_eq(_inc.active_synergy_id, "vip_jackpot", "active_synergy_id roundtrips through save/load")
+
+	_save.clear_save()
+	return true
+
+
+func test_step6_offline_passive_earnings_and_cap() -> bool:
+	_inc.reset_fresh()
+	# No trophies -> 0 CPS -> empty offline report
+	var r0: Dictionary = _inc.compute_offline_earnings(1000, 5000)
+	assert_true(r0.is_empty(), "offline report empty when passive CPS is 0")
+
+	# Discover a trophy so passive CPS > 0
+	_inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45)
+	var cps: float = _inc.get_passive_cps()
+	assert_true(cps > 0.0, "trophy yields positive passive CPS")
+
+	# Too short (< 60s) -> empty report
+	var r_short: Dictionary = _inc.compute_offline_earnings(1000, 1045)
+	assert_true(r_short.is_empty(), "under 60s away yields no offline modal")
+
+	# 2 hours away (7200s) -> 65% efficiency without auto_claw_ai
+	var r_2h: Dictionary = _inc.compute_offline_earnings(1000, 8200)
+	assert_true(not r_2h.is_empty(), "2h away yields valid offline report")
+	assert_eq(int(r_2h["elapsed_sec"]), 7200, "elapsed_sec recorded accurately")
+	assert_true(not bool(r_2h["capped"]), "2h away is not capped")
+	var exp_2h: float = roundf(cps * 7200.0 * 0.65)
+	assert_eq(float(r_2h["coins_earned"]), exp_2h, "2h offline coins match 65% efficiency")
+
+	# 12 hours away (43200s) with auto_claw_ai -> capped at 8h (28800s) & 80% efficiency
+	_inc.upgrade_levels["auto_claw_ai"] = 1
+	var r_12h: Dictionary = _inc.compute_offline_earnings(1000, 44200)
+	assert_true(bool(r_12h["capped"]), "12h away is capped at 8h")
+	assert_eq(int(r_12h["elapsed_sec"]), 28800, "capped elapsed_sec is 28800")
+	var exp_cap: float = roundf(cps * 28800.0 * 0.80)
+	assert_eq(float(r_12h["coins_earned"]), exp_cap, "8h capped offline coins match 80% auto bonus")
+
+	# Claiming offline earnings credits coins & clears pending report
+	_inc.pending_offline_report = r_12h
+	var coins_before: float = _inc.coins
+	var claimed: float = _inc.claim_offline_earnings()
+	assert_eq(claimed, exp_cap, "claim_offline_earnings returns exact credited amount")
+	assert_eq(_inc.coins, coins_before + exp_cap, "coins credited on offline claim")
+	assert_true(_inc.pending_offline_report.is_empty(), "pending_offline_report cleared after claim")
 
 	_save.clear_save()
 	return true

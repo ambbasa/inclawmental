@@ -28,6 +28,7 @@ signal cabinet_tier_changed(tier_id: int)
 signal trophy_discovered(prize_id: String, variant: String, is_new: bool)
 signal auto_claw_toggled(enabled: bool)
 signal fever_state_changed(active: bool, time_left: float, gauge: float)
+signal offline_earnings_ready(report: Dictionary)
 
 # Feel & FX
 signal camera_shake_requested(trauma: float)

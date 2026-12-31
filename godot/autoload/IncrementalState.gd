@@ -68,6 +68,13 @@ var active_synergy_id: String = ""
 var pending_synergy_choices: Array[String] = []
 var selected_next_synergy_id: String = ""
 
+# Step 6: Offline Passive Earnings
+const OFFLINE_MIN_SEC: int = 60
+const OFFLINE_MAX_SEC: int = 28800 # 8 hours cap
+const OFFLINE_EFFICIENCY: float = 0.65
+const OFFLINE_AUTO_EFFICIENCY: float = 0.80
+var pending_offline_report: Dictionary = {}
+
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
 
@@ -112,6 +119,7 @@ func reset_fresh() -> void:
 	active_synergy_id = ""
 	pending_synergy_choices.clear()
 	selected_next_synergy_id = ""
+	pending_offline_report.clear()
 	start_new_shift(false)
 
 
@@ -856,6 +864,52 @@ func _variant_rank(v: String) -> int:
 		_: return 0
 
 
+# --- Step 6: Offline Passive Earnings ---
+
+func compute_offline_earnings(last_unix: int, now_unix: int) -> Dictionary:
+	if last_unix <= 0 or now_unix <= last_unix:
+		return {}
+	var raw_elapsed: int = now_unix - last_unix
+	if raw_elapsed < OFFLINE_MIN_SEC:
+		return {}
+	var capped: bool = raw_elapsed > OFFLINE_MAX_SEC
+	var elapsed: int = mini(raw_elapsed, OFFLINE_MAX_SEC)
+	var cps: float = get_passive_cps()
+	if cps <= 0.0:
+		return {}
+	var has_auto: bool = get_upgrade_level("auto_claw_ai") >= 1
+	var eff: float = OFFLINE_AUTO_EFFICIENCY if has_auto else OFFLINE_EFFICIENCY
+	var earned: float = roundf(cps * float(elapsed) * eff)
+	if earned < 1.0:
+		return {}
+	return {
+		"elapsed_sec": elapsed,
+		"cps": cps,
+		"efficiency": eff,
+		"has_auto_bonus": has_auto,
+		"coins_earned": earned,
+		"capped": capped,
+	}
+
+
+func claim_offline_earnings() -> float:
+	if pending_offline_report.is_empty():
+		return 0.0
+	var earned: float = float(pending_offline_report.get("coins_earned", 0.0))
+	pending_offline_report.clear()
+	if earned <= 0.0:
+		return 0.0
+	coins += earned
+	lifetime_coins += earned
+	run_coins += earned
+	SaveManager.meta["lifetime_coins"] = lifetime_coins
+	AudioManager.play_sfx("jackpot", 1.08, -1.0)
+	EventBus.resources_changed.emit()
+	EventBus.toast_requested.emit("★ 오프라인 진열장 수익 +%d 코인 수령 완료!" % int(earned), Color("#fde047"))
+	save_now()
+	return earned
+
+
 # --- Serialization ---
 
 func to_dict() -> Dictionary:
@@ -877,6 +931,7 @@ func to_dict() -> Dictionary:
 		"auto_claw_enabled": auto_claw_enabled,
 		"pity_counter": pity_counter,
 		"active_synergy_id": active_synergy_id,
+		"last_saved_unix": int(Time.get_unix_time_from_system()),
 	}
 
 
@@ -919,6 +974,10 @@ func from_dict(d: Dictionary) -> void:
 		energy_left = get_max_energy()
 	auto_claw_enabled = bool(d.get("auto_claw_enabled", false)) and get_upgrade_level("auto_claw_ai") >= 1
 	_refresh_displayed_trophies()
+	var last_unix: int = int(d.get("last_saved_unix", 0))
+	pending_offline_report = compute_offline_earnings(last_unix, int(Time.get_unix_time_from_system()))
+	if not pending_offline_report.is_empty():
+		EventBus.offline_earnings_ready.emit(pending_offline_report)
 
 
 func save_now() -> void:

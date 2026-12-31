@@ -63,6 +63,9 @@ var _synergy_card_buttons: Dictionary = {}
 var _double_banner: PanelContainer
 var _double_banner_lbl: Label
 var _double_banner_sb: StyleBoxFlat
+var _offline_modal: PanelContainer
+var _offline_body_lbl: Label
+var _offline_claim_btn: Button
 
 
 func bind_stage(stage: ClawStage) -> void:
@@ -83,6 +86,7 @@ func _ready() -> void:
 	_build_double_banner()
 	_build_upgrade_modal()
 	_build_shift_summary_modal()
+	_build_offline_modal()
 
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	EventBus.resources_changed.connect(_refresh_hud)
@@ -116,8 +120,11 @@ func _ready() -> void:
 	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
+	EventBus.offline_earnings_ready.connect(_show_offline_modal)
 	_apply_responsive_layout()
 	_refresh_hud()
+	if not IncrementalState.pending_offline_report.is_empty():
+		_show_offline_modal(IncrementalState.pending_offline_report)
 
 
 func _process(delta: float) -> void:
@@ -200,18 +207,23 @@ func _process(delta: float) -> void:
 		lbl.modulate.a = alpha
 
 
-func _make_brass_panel(bg: Color = Color(0.08, 0.06, 0.05, 0.90), border: Color = Color("#c89d4c"), radius: int = 8) -> StyleBoxFlat:
+func _make_brass_panel(bg: Color = Color(0.08, 0.06, 0.045, 0.94), border: Color = Color("#d4a44a"), radius: int = 8) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_width_left = 2
 	sb.border_width_right = 2
 	sb.border_width_top = 2
-	sb.border_width_bottom = 2
+	sb.border_width_bottom = 3
 	sb.border_color = border
 	sb.corner_radius_top_left = radius
 	sb.corner_radius_top_right = radius
 	sb.corner_radius_bottom_left = radius
 	sb.corner_radius_bottom_right = radius
+	sb.shadow_color = Color(0.02, 0.01, 0.005, 0.52)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 3)
+	sb.anti_aliasing = true
+	sb.anti_aliasing_size = 1.0
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 6
@@ -219,14 +231,20 @@ func _make_brass_panel(bg: Color = Color(0.08, 0.06, 0.05, 0.90), border: Color 
 	return sb
 
 
-func _style_arcade_btn(btn: Button, bg: Color = Color("#241b14"), border: Color = Color("#c89d4c"), font_col: Color = Color("#fef3c7"), font_sz: int = 16) -> void:
+func _style_arcade_btn(btn: Button, bg: Color = Color("#241b14"), border: Color = Color("#d4a44a"), font_col: Color = Color("#fef3c7"), font_sz: int = 16) -> void:
 	btn.add_theme_font_size_override("font_size", font_sz)
 	btn.add_theme_color_override("font_color", font_col)
 	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
 	btn.add_theme_color_override("font_pressed_color", Color("#fde047"))
 	var normal_sb := _make_brass_panel(bg, border, 8)
-	var hover_sb := _make_brass_panel(bg.lightened(0.14), border.lightened(0.18), 8)
-	var pressed_sb := _make_brass_panel(bg.darkened(0.16), Color("#fde047"), 8)
+	normal_sb.border_width_bottom = 4
+	var hover_sb := _make_brass_panel(bg.lightened(0.14), border.lightened(0.20), 8)
+	hover_sb.border_width_bottom = 4
+	var pressed_sb := _make_brass_panel(bg.darkened(0.18), Color("#fde047"), 8)
+	pressed_sb.border_width_top = 3
+	pressed_sb.border_width_bottom = 2
+	pressed_sb.shadow_size = 2
+	pressed_sb.shadow_offset = Vector2(0, 1)
 	btn.add_theme_stylebox_override("normal", normal_sb)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", pressed_sb)
@@ -253,7 +271,7 @@ func _build_top_bar() -> void:
 	_top_outer.add_child(_top_row1)
 
 	_title_lbl = Label.new()
-	_title_lbl.text = "inCLAWmental"
+	_title_lbl.text = "◆ inCLAWmental ◆"
 	_title_lbl.add_theme_font_size_override("font_size", 19)
 	_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 	_top_row1.add_child(_title_lbl)
@@ -485,6 +503,13 @@ func _build_bottom_controls() -> void:
 	_dpad_panel.offset_bottom = -4.0
 	_dpad_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom_root.add_child(_dpad_panel)
+
+	var dpad_bezel := Panel.new()
+	dpad_bezel.position = Vector2(-4, -2)
+	dpad_bezel.size = Vector2(194, 184)
+	dpad_bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dpad_bezel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.055, 0.038, 0.80), Color("#b88e44"), 28))
+	_dpad_panel.add_child(dpad_bezel)
 
 	var pad_specs: Array[Dictionary] = [
 		{"key": "up", "lbl": "▲", "pos": Vector2(64, 4)},
@@ -780,6 +805,71 @@ func _build_shift_summary_modal() -> void:
 	)
 	btn_row.add_child(_btn_next_shift)
 
+
+
+func _build_offline_modal() -> void:
+	_offline_modal = PanelContainer.new()
+	_offline_modal.set_anchors_preset(Control.PRESET_CENTER)
+	_offline_modal.offset_left = -245.0
+	_offline_modal.offset_right = 245.0
+	_offline_modal.offset_top = -145.0
+	_offline_modal.offset_bottom = 145.0
+	_offline_modal.visible = false
+	_offline_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.04, 0.98), Color("#fde047"), 14))
+	add_child(_offline_modal)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	_offline_modal.add_child(v)
+
+	var title := Label.new()
+	title.text = "★ 오프라인 진열장 수익 정산 ★"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color("#fde047"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+
+	_offline_body_lbl = Label.new()
+	_offline_body_lbl.add_theme_font_size_override("font_size", 15)
+	_offline_body_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
+	_offline_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offline_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_offline_body_lbl)
+
+	_offline_claim_btn = Button.new()
+	_offline_claim_btn.text = "★ 코인 수령하기"
+	_offline_claim_btn.custom_minimum_size = Vector2(260, 48)
+	_style_arcade_btn(_offline_claim_btn, Color("#14532d"), Color("#fde047"), Color("#fef08a"), 16)
+	_offline_claim_btn.pressed.connect(func():
+		var gained: float = IncrementalState.claim_offline_earnings()
+		_offline_modal.visible = false
+		if gained > 0.0:
+			_spawn_floating_popup("★ 오프라인 수익 +%d 코인!" % int(gained), Color("#fde047"), 26)
+	)
+	v.add_child(_offline_claim_btn)
+
+
+func _show_offline_modal(report: Dictionary) -> void:
+	if _offline_modal == null or report.is_empty():
+		return
+	var sec: int = int(report.get("elapsed_sec", 0))
+	var hrs: int = int(sec / 3600)
+	var mins: int = int((sec % 3600) / 60)
+	var dur_str: String = ("%d시간 %d분" % [hrs, mins]) if hrs > 0 else ("%d분" % maxi(1, mins))
+	var cap_note: String = " (최대 8시간 상한)" if bool(report.get("capped", false)) else ""
+	var eff_pct: int = int(roundf(float(report.get("efficiency", 0.65)) * 100.0))
+	var auto_note: String = " [오토 AI 보너스!]" if bool(report.get("has_auto_bonus", false)) else ""
+	var earned: int = int(report.get("coins_earned", 0.0))
+	_offline_body_lbl.text = "자리를 비운 시간: %s%s\n진열장 패시브: +%.1f 코인/초 · 오프라인 효율 %d%%%s\n\n누적 정산 코인: +%d 코인" % [
+		dur_str,
+		cap_note,
+		float(report.get("cps", 0.0)),
+		eff_pct,
+		auto_note,
+		earned,
+	]
+	_offline_claim_btn.text = "★ +%d 코인 수령하기" % earned
+	_offline_modal.visible = true
 
 func _apply_responsive_layout() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
