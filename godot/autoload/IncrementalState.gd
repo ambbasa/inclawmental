@@ -1,0 +1,498 @@
+extends Node
+
+## Inclawmental Core Incremental Economy, Upgrade Tree, Shift Loop, and 3D Trophy Collection State.
+
+var rng := RandomNumberGenerator.new()
+
+# Currencies
+var coins: float = 0.0
+var scrap: int = 0
+var coils: int = 0
+var lifetime_coins: float = 0.0
+
+# Shift Energy Loop
+var shift_number: int = 1
+var energy_left: int = 10
+var shift_coins_earned: float = 0.0
+var shift_scrap_earned: int = 0
+var shift_captures: int = 0
+var shift_misses: int = 0
+var consecutive_captures: int = 0
+var is_shift_summary_open: bool = false
+var is_upgrade_modal_open: bool = false
+
+# Cabinet Tiers
+var current_tier: int = 1
+var unlocked_tiers: Array[int] = [1]
+
+# Upgrades (upgrade_id -> int level)
+var upgrade_levels: Dictionary = {}
+
+# 3D Trophy Shelf Collection (prize_id -> {count:int, best_variant:String, discovered_shift:int})
+var trophy_collection: Dictionary = {}
+var displayed_trophies: Array[String] = []
+
+# Automation state
+var auto_claw_enabled: bool = false
+
+# Passive CPS accumulator
+var _cps_emit_accum: float = 0.0
+
+
+func _ready() -> void:
+	rng.randomize()
+	var saved: Dictionary = SaveManager.load_game_dict()
+	if not saved.is_empty():
+		from_dict(saved)
+	else:
+		reset_fresh()
+
+
+func reset_fresh() -> void:
+	coins = 0.0
+	scrap = 0
+	coils = 0
+	lifetime_coins = 0.0
+	shift_number = 1
+	upgrade_levels.clear()
+	trophy_collection.clear()
+	displayed_trophies.clear()
+	current_tier = 1
+	unlocked_tiers = [1]
+	auto_claw_enabled = false
+	is_shift_summary_open = false
+	is_upgrade_modal_open = false
+	start_new_shift(false)
+
+
+func _process(delta: float) -> void:
+	var cps: float = get_passive_cps()
+	if cps > 0.0:
+		var gain: float = cps * delta
+		coins += gain
+		lifetime_coins += gain
+		_cps_emit_accum += delta
+		if _cps_emit_accum >= 0.25:
+			_cps_emit_accum = 0.0
+			EventBus.resources_changed.emit()
+
+
+# --- Upgrade Queries & Compatibility Adapter for ClawPhysicsRig / ClawVisuals ---
+
+func get_upgrade_level(upgrade_id: String) -> int:
+	return int(upgrade_levels.get(upgrade_id, 0))
+
+
+func get_mod_level(mod_key: String) -> int:
+	match mod_key:
+		"power_grip":
+			return get_upgrade_level("hydraulic_boost") + int(get_upgrade_level("motor_torque") / 2)
+		"rubber_tip":
+			return get_upgrade_level("rubber_grip")
+		"chaos_shockwave":
+			var ws: int = get_upgrade_level("wide_span")
+			var ls: int = get_upgrade_level("landing_shockwave")
+			if ws >= 2:
+				return 3
+			elif ws == 1:
+				return 2
+			return ls
+		"l_hook":
+			return get_upgrade_level("l_hook_tip")
+		"magnet_coil":
+			return get_upgrade_level("magnet_coil")
+		"precision_laser":
+			return get_upgrade_level("precision_laser")
+		"swivel":
+			return 1 if get_upgrade_level("gantry_speed") >= 2 else 0
+		"fine_gear":
+			return get_upgrade_level("gantry_speed")
+		_:
+			return get_upgrade_level(mod_key)
+
+
+func is_prereq_met(upgrade_id: String) -> bool:
+	var u: Dictionary = UpgradeTreeData.get_upgrade_def(upgrade_id)
+	if u.is_empty():
+		return false
+	var req: String = String(u.get("prereq", ""))
+	if req.is_empty():
+		return true
+	return get_upgrade_level(req) >= 1
+
+
+func can_buy_upgrade(upgrade_id: String) -> bool:
+	var u: Dictionary = UpgradeTreeData.get_upgrade_def(upgrade_id)
+	if u.is_empty():
+		return false
+	var lv: int = get_upgrade_level(upgrade_id)
+	if lv >= int(u["max_level"]):
+		return false
+	if not is_prereq_met(upgrade_id):
+		return false
+	var cost: Dictionary = UpgradeTreeData.get_cost(upgrade_id, lv)
+	return coins >= float(cost["coins"]) and scrap >= int(cost["scrap"])
+
+
+func buy_upgrade(upgrade_id: String) -> bool:
+	if not can_buy_upgrade(upgrade_id):
+		return false
+	var lv: int = get_upgrade_level(upgrade_id)
+	var cost: Dictionary = UpgradeTreeData.get_cost(upgrade_id, lv)
+	coins = maxf(0.0, coins - float(cost["coins"]))
+	scrap = maxi(0, scrap - int(cost["scrap"]))
+	var next_lv: int = lv + 1
+	upgrade_levels[upgrade_id] = next_lv
+
+	if upgrade_id == "energy_cells":
+		energy_left += 2
+	elif upgrade_id == "trophy_shelf_slots":
+		_refresh_displayed_trophies()
+
+	EventBus.upgrade_purchased.emit(upgrade_id, next_lv)
+	EventBus.mods_changed.emit()
+	EventBus.resources_changed.emit()
+	EventBus.shift_state_changed.emit()
+	save_now()
+	return true
+
+
+# --- Physical & Economic Computed Stats ---
+
+func get_max_energy() -> int:
+	return 10 + get_upgrade_level("energy_cells") * 2
+
+
+func get_lift_capacity_kg() -> float:
+	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55
+	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct")
+	return base_kg * trophy_bonus
+
+
+func get_gantry_speed_mult() -> float:
+	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct"))
+
+
+func get_low_voltage_chance() -> float:
+	var tier_d: Dictionary = CabinetTierData.get_tier(current_tier)
+	var base_c: float = float(tier_d.get("low_voltage_chance", 0.12))
+	var stab_lv: int = get_upgrade_level("voltage_stabilizer")
+	if stab_lv >= 2:
+		return 0.0
+	elif stab_lv == 1:
+		return base_c * 0.5
+	return base_c
+
+
+func get_chute_bouncer_mult() -> float:
+	var lv: int = get_upgrade_level("chute_bouncer")
+	match lv:
+		1: return 1.3
+		2: return 1.7
+		3: return 2.3
+		_: return 1.0
+
+
+func get_coin_payout_mult() -> float:
+	var upg: float = 1.0 + float(get_upgrade_level("coin_multiplier")) * 0.25
+	var trophy: float = 1.0 + _get_trophy_buff_total("coin_pct")
+	return upg * trophy * get_chute_bouncer_mult()
+
+
+func get_trophy_shelf_capacity() -> int:
+	return 4 + get_upgrade_level("trophy_shelf_slots") * 2
+
+
+func get_passive_cps() -> float:
+	var raw_cps: float = 0.0
+	for pid in displayed_trophies:
+		var pdef: Dictionary = PrizeCatalog.PRIZES.get(pid, {})
+		var rec: Dictionary = trophy_collection.get(pid, {})
+		if pdef.is_empty() or rec.is_empty():
+			continue
+		var vkey: String = String(rec.get("best_variant", "normal"))
+		var vmult: float = float(PrizeCatalog.VARIANT_MULTS.get(vkey, 1.0))
+		raw_cps += float(pdef.get("base_cps", 0.5)) * vmult
+	var shelf_boost: float = 1.0 + float(get_upgrade_level("trophy_shelf_slots")) * 0.30
+	var trophy_cps_boost: float = 1.0 + _get_trophy_buff_total("cps_pct")
+	return raw_cps * shelf_boost * trophy_cps_boost
+
+
+func _get_trophy_buff_total(buff_type: String) -> float:
+	var total: float = 0.0
+	for pid in displayed_trophies:
+		var pdef: Dictionary = PrizeCatalog.PRIZES.get(pid, {})
+		if String(pdef.get("buff_type", "")) == buff_type:
+			total += float(pdef.get("buff_val", 0.0))
+	return total
+
+
+func is_capsule_overloaded(capsule_mass_kg: float) -> bool:
+	return capsule_mass_kg > get_lift_capacity_kg()
+
+
+# --- Shift Lifecycle & Capture Extraction ---
+
+func consume_energy_for_drop() -> bool:
+	if energy_left <= 0:
+		return false
+	energy_left -= 1
+	SaveManager.meta["total_grabs"] = int(SaveManager.meta.get("total_grabs", 0)) + 1
+	EventBus.shift_state_changed.emit()
+	return true
+
+
+func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: float) -> Dictionary:
+	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, PrizeCatalog.PRIZES["hero_warrior"])
+	var sdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(shell_key, PrizeCatalog.CAPSULE_PHYSICS["capsule_standard"])
+	var tdef: Dictionary = CabinetTierData.get_tier(current_tier)
+
+	# Roll color variant (normal / gold 8% / holo 2%)
+	var vroll: float = rng.randf()
+	var variant: String = "normal"
+	if vroll < 0.02:
+		variant = "holo"
+	elif vroll < 0.10:
+		variant = "gold"
+
+	var vmult: float = float(PrizeCatalog.VARIANT_MULTS.get(variant, 1.0))
+	var base_c: float = float(pdef.get("base_coins", 12.0))
+	var shell_m: float = float(sdef.get("value_mult", 1.0))
+	var tier_m: float = float(tdef.get("value_scale", 1.0))
+	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult())
+
+	var earned_scrap: int = 0
+	var scrap_ch: float = float(sdef.get("scrap_chance", 0.0))
+	var tier_scrap: int = int(tdef.get("scrap_yield", 0))
+	if tier_scrap > 0 and rng.randf() <= maxf(scrap_ch, 0.35):
+		var bonus_s: int = get_upgrade_level("scrap_extractor")
+		var trophy_s_mult: float = 1.0 + _get_trophy_buff_total("scrap_pct")
+		earned_scrap = maxi(1, int(roundf(float(tier_scrap + bonus_s) * trophy_s_mult)))
+
+	var earned_coils: int = int(tdef.get("coil_yield", 0)) if shell_key in ["capsule_metal_hex", "capsule_tumbler"] else 0
+
+	coins += earned_coins
+	lifetime_coins += earned_coins
+	scrap += earned_scrap
+	coils += earned_coils
+	shift_coins_earned += earned_coins
+	shift_scrap_earned += earned_scrap
+	shift_captures += 1
+	consecutive_captures += 1
+	SaveManager.meta["total_captures"] = int(SaveManager.meta.get("total_captures", 0)) + 1
+	SaveManager.meta["lifetime_coins"] = lifetime_coins
+
+	# Combo Energy Refund
+	var refund_lv: int = get_upgrade_level("combo_refund")
+	var refunded: bool = false
+	if refund_lv > 0:
+		var req_streak: int = 2 if refund_lv >= 2 else 3
+		if consecutive_captures > 0 and (consecutive_captures % req_streak) == 0:
+			energy_left = mini(get_max_energy(), energy_left + 1)
+			refunded = true
+
+	# Register in 3D Trophy Collection
+	var is_new_trophy: bool = false
+	var upgraded_variant: bool = false
+	if not trophy_collection.has(prize_id):
+		trophy_collection[prize_id] = {
+			"count": 1,
+			"best_variant": variant,
+			"discovered_shift": shift_number,
+		}
+		is_new_trophy = true
+	else:
+		var rec: Dictionary = trophy_collection[prize_id]
+		rec["count"] = int(rec.get("count", 0)) + 1
+		var cur_rank: int = _variant_rank(String(rec.get("best_variant", "normal")))
+		var new_rank: int = _variant_rank(variant)
+		if new_rank > cur_rank:
+			rec["best_variant"] = variant
+			upgraded_variant = true
+		trophy_collection[prize_id] = rec
+
+	if is_new_trophy or upgraded_variant:
+		_refresh_displayed_trophies()
+		EventBus.trophy_discovered.emit(prize_id, variant, is_new_trophy)
+
+	EventBus.resources_changed.emit()
+	EventBus.shift_state_changed.emit()
+
+	return {
+		"prize_id": prize_id,
+		"prize_name": String(pdef.get("name", prize_id)),
+		"variant": variant,
+		"coins": earned_coins,
+		"scrap": earned_scrap,
+		"coils": earned_coils,
+		"mass": capsule_mass,
+		"is_new_trophy": is_new_trophy,
+		"upgraded_variant": upgraded_variant,
+		"energy_refunded": refunded,
+	}
+
+
+func on_drop_turn_finished(captured: bool) -> void:
+	if not captured:
+		shift_misses += 1
+		consecutive_captures = 0
+	EventBus.shift_state_changed.emit()
+
+	if energy_left <= 0:
+		_finish_current_shift()
+
+
+func _finish_current_shift() -> void:
+	# Mini Vacuum Drone: auto-sweeps leftover light capsules at shift end
+	var vac_lv: int = get_upgrade_level("mini_vacuum")
+	var vac_coins: float = 0.0
+	if vac_lv > 0:
+		var swept: int = vac_lv * 2
+		var tdef: Dictionary = CabinetTierData.get_tier(current_tier)
+		vac_coins = roundf(float(swept) * 12.0 * float(tdef.get("value_scale", 1.0)) * get_coin_payout_mult())
+		coins += vac_coins
+		lifetime_coins += vac_coins
+		shift_coins_earned += vac_coins
+
+	var summary: Dictionary = {
+		"shift_number": shift_number,
+		"captures": shift_captures,
+		"misses": shift_misses,
+		"coins_earned": shift_coins_earned,
+		"scrap_earned": shift_scrap_earned,
+		"vacuum_coins": vac_coins,
+		"passive_cps": get_passive_cps(),
+	}
+	save_now()
+	if auto_claw_enabled:
+		# Seamless continuous idle shift transition when Auto-Claw is active
+		start_new_shift(true)
+	else:
+		is_shift_summary_open = true
+		EventBus.shift_summary_requested.emit(summary)
+
+
+func start_new_shift(increment_num: bool = true) -> void:
+	if increment_num:
+		shift_number += 1
+	energy_left = get_max_energy()
+	shift_coins_earned = 0.0
+	shift_scrap_earned = 0
+	shift_captures = 0
+	shift_misses = 0
+	consecutive_captures = 0
+	is_shift_summary_open = false
+	EventBus.shift_state_changed.emit()
+	EventBus.resources_changed.emit()
+
+
+# --- Cabinet Tier Unlocking & Switching ---
+
+func is_tier_unlocked(tier_id: int) -> bool:
+	return unlocked_tiers.has(tier_id)
+
+
+func can_unlock_tier(tier_id: int) -> bool:
+	if is_tier_unlocked(tier_id):
+		return false
+	var tdef: Dictionary = CabinetTierData.get_tier(tier_id)
+	return coins >= float(tdef.get("unlock_coins", 0.0)) and scrap >= int(tdef.get("unlock_scrap", 0))
+
+
+func unlock_or_select_tier(tier_id: int) -> bool:
+	if is_tier_unlocked(tier_id):
+		if current_tier != tier_id:
+			current_tier = tier_id
+			EventBus.cabinet_tier_changed.emit(tier_id)
+			save_now()
+		return true
+	if not can_unlock_tier(tier_id):
+		return false
+	var tdef: Dictionary = CabinetTierData.get_tier(tier_id)
+	coins = maxf(0.0, coins - float(tdef.get("unlock_coins", 0.0)))
+	scrap = maxi(0, scrap - int(tdef.get("unlock_scrap", 0)))
+	unlocked_tiers.append(tier_id)
+	current_tier = tier_id
+	EventBus.resources_changed.emit()
+	EventBus.cabinet_tier_changed.emit(tier_id)
+	save_now()
+	return true
+
+
+func set_auto_claw_enabled(enabled: bool) -> void:
+	if enabled and get_upgrade_level("auto_claw_ai") <= 0:
+		return
+	if auto_claw_enabled == enabled:
+		return
+	auto_claw_enabled = enabled
+	EventBus.auto_claw_toggled.emit(auto_claw_enabled)
+
+
+# --- Trophy Shelf Sorting (Auto-equip highest CPS trophies up to shelf capacity) ---
+
+func _refresh_displayed_trophies() -> void:
+	var candidates: Array[Dictionary] = []
+	for pid in trophy_collection.keys():
+		var pdef: Dictionary = PrizeCatalog.PRIZES.get(pid, {})
+		var rec: Dictionary = trophy_collection[pid]
+		var vmult: float = float(PrizeCatalog.VARIANT_MULTS.get(String(rec.get("best_variant", "normal")), 1.0))
+		var score: float = float(pdef.get("base_cps", 0.5)) * vmult
+		candidates.append({"id": String(pid), "score": score})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["score"]) > float(b["score"])
+	)
+	displayed_trophies.clear()
+	var cap: int = get_trophy_shelf_capacity()
+	for i in range(mini(cap, candidates.size())):
+		displayed_trophies.append(String(candidates[i]["id"]))
+
+
+func _variant_rank(v: String) -> int:
+	match v:
+		"holo": return 2
+		"gold": return 1
+		_: return 0
+
+
+# --- Serialization ---
+
+func to_dict() -> Dictionary:
+	return {
+		"coins": coins,
+		"scrap": scrap,
+		"coils": coils,
+		"lifetime_coins": lifetime_coins,
+		"shift_number": shift_number,
+		"energy_left": energy_left,
+		"current_tier": current_tier,
+		"unlocked_tiers": unlocked_tiers.duplicate(),
+		"upgrade_levels": upgrade_levels.duplicate(true),
+		"trophy_collection": trophy_collection.duplicate(true),
+		"auto_claw_enabled": auto_claw_enabled,
+	}
+
+
+func from_dict(d: Dictionary) -> void:
+	coins = float(d.get("coins", 0.0))
+	scrap = int(d.get("scrap", 0))
+	coils = int(d.get("coils", 0))
+	lifetime_coins = float(d.get("lifetime_coins", 0.0))
+	shift_number = maxi(1, int(d.get("shift_number", 1)))
+	upgrade_levels = (d.get("upgrade_levels", {}) as Dictionary).duplicate(true)
+	trophy_collection = (d.get("trophy_collection", {}) as Dictionary).duplicate(true)
+	current_tier = int(d.get("current_tier", 1))
+	unlocked_tiers.clear()
+	var raw_tiers: Array = d.get("unlocked_tiers", [1])
+	for t in raw_tiers:
+		unlocked_tiers.append(int(t))
+	if not unlocked_tiers.has(1):
+		unlocked_tiers.append(1)
+	energy_left = clampi(int(d.get("energy_left", get_max_energy())), 0, get_max_energy())
+	if energy_left <= 0:
+		energy_left = get_max_energy()
+	auto_claw_enabled = bool(d.get("auto_claw_enabled", false)) and get_upgrade_level("auto_claw_ai") >= 1
+	_refresh_displayed_trophies()
+
+
+func save_now() -> void:
+	SaveManager.save_game(to_dict())

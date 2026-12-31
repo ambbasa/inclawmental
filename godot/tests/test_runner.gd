@@ -1,0 +1,191 @@
+# res://tests/test_runner.gd
+# Run: godot --headless --path . --script res://tests/test_runner.gd
+extends SceneTree
+
+var passed: int = 0
+var failed: int = 0
+var _inc: Node
+var _save: Node
+
+
+func _initialize() -> void:
+	await process_frame
+	_inc = root.get_node("IncrementalState")
+	_save = root.get_node("SaveManager")
+	for t: String in [
+		"test_all_scripts_compile",
+		"test_prize_catalog_glbs_exist",
+		"test_upgrade_tree_integrity",
+		"test_overload_torque_threshold",
+		"test_shift_loop_and_combo_refund",
+		"test_trophy_shelf_passive_cps",
+		"test_tier_unlock_and_save_roundtrip",
+		"test_30_shift_progression_simulation",
+	]:
+		var ok: Variant = call(t)
+		if ok != true:
+			failed += 1
+			push_error("FAIL %s: did not return true" % t)
+	print("Inclawmental Headless Test Results: %d passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+
+
+func assert_true(cond: bool, label: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		push_error("FAIL %s" % label)
+
+
+func assert_eq(actual: Variant, expected: Variant, label: String) -> void:
+	if actual == expected:
+		passed += 1
+	else:
+		failed += 1
+		push_error("FAIL %s: expected %s, got %s" % [label, str(expected), str(actual)])
+
+
+func test_all_scripts_compile() -> bool:
+	var scripts: Array[String] = [
+		"res://autoload/EventBus.gd",
+		"res://autoload/ProfileManager.gd",
+		"res://autoload/SaveManager.gd",
+		"res://autoload/IncrementalState.gd",
+		"res://autoload/AudioManager.gd",
+		"res://autoload/FeedbackBus.gd",
+		"res://scripts/data/PrizeCatalog.gd",
+		"res://scripts/data/CabinetTierData.gd",
+		"res://scripts/data/UpgradeTreeData.gd",
+		"res://scripts/stages/StageBase.gd",
+		"res://scripts/stages/ClawVisuals.gd",
+		"res://scripts/stages/ClawPhysicsRig.gd",
+		"res://scripts/stages/ClawPrizeSpawner.gd",
+		"res://scripts/stages/ClawStage.gd",
+		"res://scripts/stages/TrophyShelf3D.gd",
+		"res://scripts/stages/AutoClawController.gd",
+		"res://scripts/ui/IncrementalHUD.gd",
+		"res://scripts/Main.gd",
+	]
+	for sp in scripts:
+		var res: Resource = load(sp)
+		assert_true(res != null, "compile " + sp)
+	return true
+
+
+func test_prize_catalog_glbs_exist() -> bool:
+	assert_eq(PrizeCatalog.PRIZES.size(), 13, "13 total 3D figurines in catalog")
+	for pid in PrizeCatalog.PRIZES.keys():
+		var p: Dictionary = PrizeCatalog.PRIZES[pid]
+		var glb: String = String(p.get("glb", ""))
+		assert_true(ResourceLoader.exists(glb), "glb exists: " + glb)
+	return true
+
+
+func test_upgrade_tree_integrity() -> bool:
+	assert_eq(UpgradeTreeData.CATEGORIES.size(), 6, "6 upgrade axes")
+	assert_eq(UpgradeTreeData.UPGRADES.size(), 18, "18 core upgrades")
+	for u in UpgradeTreeData.UPGRADES:
+		var uid: String = String(u["id"])
+		var c0: float = float(UpgradeTreeData.get_cost(uid, 0)["coins"])
+		var c1: float = float(UpgradeTreeData.get_cost(uid, 1)["coins"])
+		assert_true(c1 > c0, "monotonic cost for " + uid)
+	return true
+
+
+func test_overload_torque_threshold() -> bool:
+	_inc.reset_fresh()
+	var cap0: float = _inc.get_lift_capacity_kg()
+	assert_true(not _inc.is_capsule_overloaded(0.45), "T1 standard 0.45kg liftable at Lv0")
+	assert_true(_inc.is_capsule_overloaded(1.94), "T2 heavy metal 1.94kg overloaded at Lv0")
+
+	# Buy 3 levels of motor_torque -> capacity rises above 2.0kg
+	_inc.coins = 5000.0
+	for _i in range(3):
+		assert_true(_inc.buy_upgrade("motor_torque"), "buy motor_torque")
+	assert_true(_inc.get_lift_capacity_kg() > cap0 + 1.5, "torque capacity increased")
+	assert_true(not _inc.is_capsule_overloaded(1.94), "T2 heavy metal liftable after torque Lv3")
+	return true
+
+
+func test_shift_loop_and_combo_refund() -> bool:
+	_inc.reset_fresh()
+	_inc.coins = 5000.0
+	_inc.scrap = 50
+	assert_true(_inc.buy_upgrade("energy_cells"), "buy energy_cells")
+	assert_true(_inc.buy_upgrade("combo_refund"), "buy combo_refund Lv1")
+	assert_eq(_inc.get_max_energy(), 12, "max energy 12 after Lv1")
+	_inc.start_new_shift(false)
+	assert_eq(_inc.energy_left, 12, "shift starts at 12 energy")
+
+	# 3 consecutive captures -> refunds +1 energy
+	for _i in range(3):
+		assert_true(_inc.consume_energy_for_drop(), "consume energy")
+		_inc.on_capsule_extracted("hero_warrior", "capsule_standard", 0.45)
+	assert_eq(_inc.energy_left, 10, "3 drops - 3 + 1 refund = 10")
+	return true
+
+
+func test_trophy_shelf_passive_cps() -> bool:
+	_inc.reset_fresh()
+	assert_eq(_inc.get_passive_cps(), 0.0, "initial passive CPS is 0")
+	var r1: Dictionary = _inc.on_capsule_extracted("hero_warrior", "capsule_standard", 0.45)
+	assert_true(bool(r1["is_new_trophy"]), "first warrior discovered")
+	assert_true(_inc.get_passive_cps() > 0.0, "passive CPS > 0 after trophy discovered")
+	assert_eq(_inc.displayed_trophies.size(), 1, "1 trophy on 3D shelf")
+	return true
+
+
+func test_tier_unlock_and_save_roundtrip() -> bool:
+	_inc.reset_fresh()
+	assert_true(not _inc.can_unlock_tier(2), "T2 locked at 0 coins")
+	_inc.coins = 200.0
+	assert_true(_inc.can_unlock_tier(2), "T2 unlockable at 200 coins")
+	assert_true(_inc.unlock_or_select_tier(2), "T2 unlocked")
+	assert_eq(_inc.current_tier, 2, "active tier is T2")
+
+	var snap: Dictionary = _inc.to_dict()
+	_inc.reset_fresh()
+	assert_eq(_inc.current_tier, 1, "reset back to T1")
+	_inc.from_dict(snap)
+	assert_eq(_inc.current_tier, 2, "restored T2 from save dict")
+	assert_true(_inc.is_tier_unlocked(2), "T2 remains unlocked after restore")
+	_save.clear_save()
+	return true
+
+
+func test_30_shift_progression_simulation() -> bool:
+	_inc.reset_fresh()
+	_inc.rng.seed = 424242
+	for shift in range(30):
+		# Simulate 80% capture rate across shift energy
+		while _inc.energy_left > 0:
+			_inc.consume_energy_for_drop()
+			var shell: String = CabinetTierData.pick_shell_key(_inc.current_tier, _inc.rng)
+			var tdef: Dictionary = CabinetTierData.get_tier(_inc.current_tier)
+			var mass: float = float(PrizeCatalog.CAPSULE_PHYSICS[shell]["mass"]) * float(tdef["mass_scale"])
+			var liftable: bool = not _inc.is_capsule_overloaded(mass)
+			var success: bool = liftable and (_inc.rng.randf() < 0.78)
+			if success:
+				var pool: Array[String] = PrizeCatalog.get_prizes_for_tier(_inc.current_tier)
+				var pid: String = pool[_inc.rng.randi() % pool.size()]
+				_inc.on_capsule_extracted(pid, shell, mass)
+			_inc.on_drop_turn_finished(success)
+		# Simulate 35 seconds of passive CPS per shift
+		_inc.coins += _inc.get_passive_cps() * 35.0
+		# Greedily buy affordable upgrades & unlock next tier
+		if _inc.can_unlock_tier(2):
+			_inc.unlock_or_select_tier(2)
+		if _inc.can_unlock_tier(3):
+			_inc.unlock_or_select_tier(3)
+		for uid in ["motor_torque", "coin_multiplier", "trophy_shelf_slots", "energy_cells", "auto_claw_ai", "chute_bouncer", "scrap_extractor", "gantry_speed"]:
+			if _inc.can_buy_upgrade(uid):
+				_inc.buy_upgrade(uid)
+		_inc.start_new_shift(true)
+
+	assert_true(_inc.is_tier_unlocked(2), "30-shift sim naturally reaches T2")
+	assert_true(_inc.trophy_collection.size() >= 5, "30-shift sim collects >= 5 unique 3D trophies")
+	assert_true(_inc.get_passive_cps() >= 5.0, "30-shift sim reaches >= 5.0 CPS")
+	assert_true(not is_nan(_inc.coins) and _inc.coins >= 0.0, "no NaN in coins")
+	_save.clear_save()
+	return true
