@@ -1045,12 +1045,8 @@ func _finish_current_shift() -> void:
 		"selected_synergy": selected_next_synergy_id,
 	}
 	save_now()
-	if auto_claw_enabled:
-		# Seamless continuous idle shift transition when Auto-Claw is active
-		start_new_shift(true)
-	else:
-		is_shift_summary_open = true
-		EventBus.shift_summary_requested.emit(summary)
+	is_shift_summary_open = true
+	EventBus.shift_summary_requested.emit(summary)
 
 
 func select_next_synergy(mod_id: String) -> bool:
