@@ -29,6 +29,8 @@ var _btn_auto: Button
 var _btn_prestige: Button
 var _btn_view: Button
 var _btn_upg: Button
+var _btn_upg_close: Button
+var _btn_settings_close: Button
 var _tier_buttons: Dictionary = {}
 
 var _bottom_root: Control
@@ -1041,6 +1043,7 @@ func _build_toast() -> void:
 	s_title.add_theme_color_override("font_color", Color("#fde047"))
 	s_head.add_child(s_title)
 	var s_close := Button.new()
+	_btn_settings_close = s_close
 	s_close.text = "닫기 [ESC]"
 	_style_arcade_btn(s_close, Color("#292524"), Color("#b88e44"), Color("#fef3c7"), 12)
 	s_close.custom_minimum_size = Vector2(82, 30)
@@ -1247,6 +1250,7 @@ func _build_upgrade_modal() -> void:
 	header.add_child(_btn_buy_all_upg)
 
 	var close_btn := Button.new()
+	_btn_upg_close = close_btn
 	close_btn.text = "닫기 [ESC]"
 	_style_arcade_btn(close_btn, Color("#3a2614"), Color("#f59e0b"), Color("#fef3c7"), 15)
 	close_btn.pressed.connect(toggle_upgrade_modal)
@@ -1506,6 +1510,10 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_lbl_energy.add_theme_font_size_override("font_size", f_sub)
 		_lbl_capacity.add_theme_font_size_override("font_size", f_small)
 		_lbl_trophies.add_theme_font_size_override("font_size", f_small)
+	if _btn_upg_close != null:
+		_btn_upg_close.text = "닫기" if compact_ctrl else "닫기 [ESC]"
+	if _btn_settings_close != null:
+		_btn_settings_close.text = "닫기" if compact_ctrl else "닫기 [ESC]"
 	if _btn_view != null:
 		_btn_view.text = "시점" if compact_ctrl else "시점 [V]"
 		_btn_view.custom_minimum_size = Vector2(96, 48) if is_portrait else Vector2(78, 34)
