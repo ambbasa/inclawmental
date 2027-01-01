@@ -27,6 +27,7 @@ var _lbl_pity: Label
 var _btn_synergy_skip: Button
 var _btn_auto: Button
 var _btn_prestige: Button
+var _btn_upg: Button
 var _tier_buttons: Dictionary = {}
 
 var _bottom_root: Control
@@ -451,12 +452,13 @@ func _build_top_bar() -> void:
 	_btn_prestige.pressed.connect(open_prestige_tab)
 	_top_row2.add_child(_btn_prestige)
 
-	var btn_upg := Button.new()
-	btn_upg.text = "개조 [U]"
-	_style_arcade_btn(btn_upg, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 15)
-	btn_upg.custom_minimum_size = Vector2(96, 34)
-	btn_upg.pressed.connect(toggle_upgrade_modal)
-	_top_row2.add_child(btn_upg)
+	_btn_upg = Button.new()
+	_btn_upg.name = "UpgradeModalButton"
+	_btn_upg.text = "개조 [U]"
+	_style_arcade_btn(_btn_upg, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 15)
+	_btn_upg.custom_minimum_size = Vector2(104, 34)
+	_btn_upg.pressed.connect(toggle_upgrade_modal)
+	_top_row2.add_child(_btn_upg)
 
 
 	var fever_row := HBoxContainer.new()
@@ -2353,6 +2355,15 @@ func _refresh_hud() -> void:
 			var pct: int = clampi(int(floor((IncrementalState.run_coins / 12000.0) * 100.0)), 0, 99)
 			_btn_prestige.text = "확장 %d%%" % pct
 			_style_arcade_btn(_btn_prestige, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
+
+	if _btn_upg != null:
+		var aff: int = IncrementalState.get_affordable_upgrade_count()
+		if aff > 0:
+			_btn_upg.text = "★ 개조 (%d) [U]" % aff
+			_style_arcade_btn(_btn_upg, Color("#78350f"), Color("#fde047"), Color("#fef08a"), 14)
+		else:
+			_btn_upg.text = "개조 [U]"
+			_style_arcade_btn(_btn_upg, Color("#3a2614"), Color("#b88e44"), Color("#fef3c7"), 14)
 
 	if IncrementalState.get_upgrade_level("auto_claw_ai") <= 0:
 		_btn_auto.text = "오토 잠김"

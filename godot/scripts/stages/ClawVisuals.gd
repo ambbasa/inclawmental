@@ -589,6 +589,36 @@ func update_console_controls(delta: float, move: Vector2, state: int) -> void:
 			_console_btn_mat.emission_energy_multiplier = 1.15 if state == 1 else (0.70 if state == 0 else 0.32)
 
 
+func _sync_interior_atmosphere(delta: float, carrying_prize: bool) -> void:
+	if _interior_light == null:
+		return
+	var target_col := Color("#fff0d4")
+	var target_energy := 2.35
+	if IncrementalState.fever_active:
+		target_col = Color("#ffd86b")
+		if SaveManager.get_reduce_flashing():
+			target_energy = 3.00
+		else:
+			var pulse: float = 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.012)
+			target_energy = lerpf(2.85, 3.35, pulse)
+	else:
+		match IncrementalState.current_tier:
+			2:
+				target_col = Color("#e0f4ff")
+				target_energy = 2.45
+			3:
+				target_col = Color("#ffe4a8")
+				target_energy = 2.58
+			_:
+				target_col = Color("#fff0d4")
+				target_energy = 2.35
+	if carrying_prize:
+		target_energy += 0.20
+	var spd: float = clampf(delta * 8.0, 0.0, 1.0)
+	_interior_light.light_color = _interior_light.light_color.lerp(target_col, spd)
+	_interior_light.light_energy = lerpf(_interior_light.light_energy, target_energy, spd)
+
+
 func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool, com_locked: bool = false, timing_progress: float = -1.0, timing_perfect: bool = false) -> void:
 	_gantry_bar.position = Vector3(0.0, 2.68 + 0.08, trolley_pos.z)
 	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
@@ -746,8 +776,7 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 			_interior_light.light_energy = 3.00 if int(_chute_flash_t * 12.0) % 2 == 0 else 2.40
 			_interior_light.light_color = Color("#fff3cc")
 	elif _interior_light != null:
-		_interior_light.light_energy = 2.55 if carrying_prize else 2.35
-		_interior_light.light_color = Color("#fff0d4")
+		_sync_interior_atmosphere(delta, carrying_prize)
 
 
 func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:

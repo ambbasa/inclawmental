@@ -229,6 +229,14 @@ func can_buy_upgrade(upgrade_id: String) -> bool:
 	return coins >= float(cost["coins"]) and scrap >= int(cost["scrap"])
 
 
+func get_affordable_upgrade_count() -> int:
+	var cnt: int = 0
+	for u in UpgradeTreeData.UPGRADES:
+		if can_buy_upgrade(String(u["id"])):
+			cnt += 1
+	return cnt
+
+
 func buy_upgrade(upgrade_id: String) -> bool:
 	if not can_buy_upgrade(upgrade_id):
 		return false

@@ -777,5 +777,14 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	_inc.from_dict(ok_imp["state"] as Dictionary)
 	assert_true(_inc.coins >= 817.0 and _inc.has_milestone("first_capture"), "imported save restores coins & milestones")
 
+	# Affordable Upgrade Count badge logic
+	_inc.reset_fresh()
+	_inc.coins = 0.0
+	_inc.scrap = 0
+	assert_eq(_inc.get_affordable_upgrade_count(), 0, "affordable upgrade count is 0 when broke")
+	_inc.coins = 500.0
+	var aff_rich: int = _inc.get_affordable_upgrade_count()
+	assert_true(aff_rich >= 3, "affordable upgrade count >= 3 with 500 coins")
+
 	_save.clear_save()
 	return true
