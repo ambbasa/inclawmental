@@ -1708,7 +1708,7 @@ func _update_onboarding_hint() -> void:
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#fde047"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.16, 0.11, 0.04, 0.94), Color("#fde047"), 10))
 	elif drops_done == 0:
-		_onboarding_lbl.text = "★ 가이드 [1/3] 조준 & 하강: 방향키(WASD/터치)로 캡슐 위에 맞추고 [SPACE / 드롭]을 누르세요!"
+		_onboarding_lbl.text = "★ 가이드 [1/3] 조준 & 하강: 조이스틱으로 캡슐 위에 맞추고 집게 내리기를 누르세요!" if _is_compact_controls else "★ 가이드 [1/3] 조준 & 하강: 방향키(WASD/터치)로 캡슐 위에 맞추고 [SPACE / 드롭]을 누르세요!"
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#e0f2fe"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.11, 0.16, 0.92), Color("#38bdf8"), 10))
 	elif drops_done == 1:

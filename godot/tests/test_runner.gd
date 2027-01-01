@@ -32,6 +32,7 @@ func _initialize() -> void:
 		"test_contact_based_perfect_window",
 		"test_rubber_grip_and_low_voltage_and_auto_ai",
 		"test_branding_and_cleanup_contracts",
+		"test_checklist_contracts_and_monotonicity",
 		"test_30_shift_progression_simulation",
 	]:
 		var ok: Variant = await call(t)
@@ -252,7 +253,52 @@ func test_branding_and_cleanup_contracts() -> bool:
 	return true
 
 
-func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -> float:
+func _is_full_balance_mode() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a == "--full-balance" or a == "full_balance=1":
+			return true
+	return false
+
+
+func test_checklist_contracts_and_monotonicity() -> bool:
+	_inc.reset_fresh(true)
+	_inc.upgrade_levels["auto_claw_ai"] = 1
+	_inc.set_auto_claw_enabled(true)
+	_inc.energy_left = 1
+	_inc.shift_coins_earned = 100.0
+	_inc.coins = 100.0
+	_inc.consume_energy_for_drop()
+	_inc.on_drop_turn_finished(true)
+	assert_true(_inc.is_shift_summary_open, "AutoClaw still opens shift summary for 3-pick-1 and double-or-nothing")
+
+	var est_pct: int = _inc.get_double_or_nothing_est_success_pct()
+	assert_true(est_pct >= 10 and est_pct <= 85, "Double-or-Nothing estimated success pct in [10, 85]")
+	assert_eq(_inc.get_double_or_nothing_loss_preview(), 75.0, "Double-or-Nothing 75% loss preview accurate")
+
+	var m_norm: Node3D = PrizeMeshFactory.build_prize_mesh("brass_gear", "normal")
+	var m_gold: Node3D = PrizeMeshFactory.build_prize_mesh("brass_gear", "gold")
+	var m_holo: Node3D = PrizeMeshFactory.build_prize_mesh("brass_gear", "holo")
+	assert_true(m_gold.get_child_count() > m_norm.get_child_count(), "Gold variant adds non-color 3D star crest")
+	assert_true(m_holo.get_child_count() > m_norm.get_child_count(), "Holo variant adds non-color 3D prism frame")
+	m_norm.free()
+	m_gold.free()
+	m_holo.free()
+
+	if _is_full_balance_mode():
+		var r_a1: float = await _measure_real_physics_capture_rate(80, 1, 1, "auto", {"auto_claw_ai": 1})
+		var r_a2: float = await _measure_real_physics_capture_rate(80, 1, 1, "auto", {"auto_claw_ai": 2})
+		var r_a3: float = await _measure_real_physics_capture_rate(80, 1, 1, "auto", {"auto_claw_ai": 3})
+		assert_true(r_a3 >= r_a2 and r_a2 >= r_a1, "Full-balance monotonicity: AutoClaw Lv3 >= Lv2 >= Lv1")
+		var r_rub: float = await _measure_real_physics_capture_rate(80, 1, 1, "perfect", {"rubber_grip": 3})
+		var r_max: float = await _measure_real_physics_capture_rate(80, 1, 1, "perfect", {
+			"hydraulic_boost": 4, "motor_torque": 6, "rubber_grip": 3, "wide_span": 2,
+			"l_hook_tip": 2, "magnet_coil": 3, "precision_laser": 2, "voltage_stabilizer": 2, "gantry_speed": 4
+		})
+		assert_true(r_max >= r_rub and r_max < 1.0, "Full-balance monotonicity: Max >= rubber_grip:3 and < 100%")
+	return true
+
+
+func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int, mode_str: String = "perfect", upgs: Dictionary = {}) -> float:
 	var main: Node = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -268,8 +314,12 @@ func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -
 			_inc.unlock_or_select_tier(tt)
 		_inc.coins = 0.0
 		_inc.scrap = 0
+	for k in upgs.keys():
+		_inc.upgrade_levels[String(k)] = int(upgs[k])
 	_inc.energy_left = 999
 	stage._sync_claw_mods()
+	if mode_str == "auto":
+		_inc.set_auto_claw_enabled(true)
 	var st := {"done": 0, "caps": 0, "started": 0}
 	var bus := root.get_node("EventBus")
 	var cb_done := func(c: bool):
@@ -294,6 +344,8 @@ func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -
 		if _inc.is_shift_summary_open:
 			_inc.start_new_shift(true)
 		_inc.energy_left = 999
+		if mode_str == "auto":
+			continue
 		if stage.state == 0:
 			if int(st["started"]) > int(st["done"]):
 				continue
@@ -349,7 +401,8 @@ func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -
 
 
 func test_30_shift_progression_simulation() -> bool:
-	var measured_base_rate: float = await _measure_real_physics_capture_rate(12, 1, 424242)
+	var sample_drops: int = 80 if _is_full_balance_mode() else 16
+	var measured_base_rate: float = await _measure_real_physics_capture_rate(sample_drops, 1, 424242)
 	assert_true(measured_base_rate > 0.0 and measured_base_rate < 1.0, "real-physics T1 capture rate in (0, 1)")
 	_inc.reset_fresh(true)
 	_inc.rng.seed = 424242

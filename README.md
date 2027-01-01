@@ -12,5 +12,8 @@
 ## Headless Verification
 ```bash
 godot --headless --path godot --import
+# Fast CI verification (16-drop real-physics balance sample + unit/contract tests)
 godot --headless --path godot --fixed-fps 60 --script res://tests/test_runner.gd
+# Full balance & monotonicity verification (80-drop real-physics samples)
+godot --headless --path godot --fixed-fps 60 --script res://tests/test_runner.gd -- --full-balance
 ```
