@@ -953,6 +953,24 @@ func get_double_or_nothing_loss_preview() -> float:
 	return minf(coins, roundf(stake * 0.75))
 
 
+func get_double_or_nothing_est_success_pct() -> int:
+	var base_r: float = 0.43
+	if auto_claw_enabled:
+		var ai_lv: int = get_upgrade_level("auto_claw_ai")
+		base_r = 0.53 if ai_lv >= 3 else (0.24 if ai_lv == 2 else 0.15)
+	var upg_bonus: float = float(get_upgrade_level("hydraulic_boost")) * 0.03 + float(get_upgrade_level("motor_torque")) * 0.015 + float(get_upgrade_level("rubber_grip")) * 0.06
+	var stab_lv: int = get_upgrade_level("voltage_stabilizer")
+	var don_low_v_pen: float = 0.0 if (stab_lv >= 2 or active_synergy_id == "magnet_vortex") else (0.04 if stab_lv == 1 else 0.08)
+	var tier_pen: float = float(current_tier - 1) * 0.04
+	var est: float = clampf(base_r + upg_bonus - don_low_v_pen - tier_pen, 0.10, 0.85)
+	var total_g: int = int(SaveManager.meta.get("total_grabs", 0))
+	var total_c: int = int(SaveManager.meta.get("total_captures", 0))
+	if total_g >= 10:
+		var obs: float = clampf(float(total_c) / float(total_g) - don_low_v_pen, 0.10, 0.85)
+		est = lerpf(est, obs, 0.40)
+	return int(roundf(clampf(est * 100.0, 10.0, 85.0)))
+
+
 func start_double_or_nothing() -> bool:
 	if not can_start_double_or_nothing():
 		return false
@@ -1039,6 +1057,7 @@ func _finish_current_shift() -> void:
 		"can_double_or_nothing": can_start_double_or_nothing(),
 		"double_stake": roundf(shift_coins_earned),
 		"double_loss": get_double_or_nothing_loss_preview(),
+		"double_est_success_pct": get_double_or_nothing_est_success_pct(),
 		"double_outcome": double_or_nothing_outcome,
 		"double_delta": double_or_nothing_delta,
 		"synergy_choices": pending_synergy_choices.duplicate(),

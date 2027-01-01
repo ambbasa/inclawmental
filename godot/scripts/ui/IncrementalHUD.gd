@@ -1381,7 +1381,7 @@ func _build_shift_summary_modal() -> void:
 	v.add_child(_btn_synergy_skip)
 
 	_btn_double_or_nothing = Button.new()
-	_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 시 코인 x2)"
+	_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 +100% / 실패 -75%)"
 	_btn_double_or_nothing.custom_minimum_size = Vector2(360, 50)
 	_style_arcade_btn(_btn_double_or_nothing, Color("#7f1d1d"), Color("#fde047"), Color("#fef08a"), 15)
 	_btn_double_or_nothing.pressed.connect(func():
@@ -2296,7 +2296,8 @@ func _show_shift_summary(summary: Dictionary) -> void:
 		if can_double:
 			var st: int = int(summary.get("double_stake", 0.0))
 			var ls: int = int(summary.get("double_loss", 0.0))
-			_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 +%d / 실패 -%d 코인)" % [st, ls]
+			var est_pct: int = int(summary.get("double_est_success_pct", IncrementalState.get_double_or_nothing_est_success_pct()))
+			_btn_double_or_nothing.text = "★ 1회 더블 업 도박! (성공 +%d / 실패 -%d [75%%] · 예상 성공률 %d%%)" % [st, ls, est_pct]
 	if _btn_next_shift != null:
 		_btn_next_shift.text = "안전 정산 · 다음 교대" if can_double else "다음 교대 시작"
 
