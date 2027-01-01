@@ -674,6 +674,7 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	assert_true(hud_src.contains("TrophyInspectPopup") and hud_src.contains("_show_trophy_inspect"), "IncrementalHUD includes Trophy Inspection Popup")
 	assert_true(shelf_src.contains("TrophyHoverAura") and shelf_src.contains("set_hovered_trophy"), "TrophyShelf3D supports hover aura highlight")
 	assert_true(hud_src.contains("TrophyHoverTooltip") and hud_src.contains("_on_trophy_hovered"), "IncrementalHUD renders 3D trophy hover cursor tooltip")
+	assert_true(hud_src.contains("OnboardingHintStrip") and hud_src.contains("_update_onboarding_hint"), "IncrementalHUD renders first-3-drops onboarding hint strip")
 
 	# Pillar 2: Heavy Jackpot Vault Ability Gating (#07 / #04)
 	_inc.reset_fresh()

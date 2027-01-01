@@ -51,6 +51,9 @@ var _ti_body: Label
 var _ti_set_lbl: Label
 var _trophy_tooltip_panel: PanelContainer
 var _trophy_tooltip_lbl: Label
+var _onboarding_panel: PanelContainer
+var _onboarding_lbl: Label
+var _onboarding_dismissed: bool = false
 
 # Phase 3: Live Avalanche Combo Meter & Floating Popups
 var _avalanche_panel: PanelContainer
@@ -164,6 +167,8 @@ func _process(delta: float) -> void:
 		_evo_banner_panel.modulate.a = alpha
 		if _evo_banner_timer <= 0.0:
 			_evo_banner_panel.visible = false
+
+	_update_onboarding_hint()
 
 	# Update Overdrive Fever Gauge Bar
 	if _fever_bar != null and _fever_lbl != null:
@@ -801,6 +806,42 @@ func _build_toast() -> void:
 	_trophy_tooltip_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
 	_trophy_tooltip_panel.add_child(_trophy_tooltip_lbl)
 
+	# First-3-Drops Non-Blocking Onboarding Hint Strip
+	_onboarding_panel = PanelContainer.new()
+	_onboarding_panel.name = "OnboardingHintStrip"
+	_onboarding_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_onboarding_panel.offset_left = -310.0
+	_onboarding_panel.offset_right = 310.0
+	_onboarding_panel.offset_top = -188.0
+	_onboarding_panel.offset_bottom = -142.0
+	_onboarding_panel.visible = false
+	_onboarding_panel.z_index = 12
+	_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.11, 0.16, 0.92), Color("#38bdf8"), 10))
+	add_child(_onboarding_panel)
+
+	var ob_hb := HBoxContainer.new()
+	ob_hb.add_theme_constant_override("separation", 8)
+	_onboarding_panel.add_child(ob_hb)
+
+	_onboarding_lbl = Label.new()
+	_onboarding_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_onboarding_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_onboarding_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_onboarding_lbl.add_theme_font_size_override("font_size", 13)
+	_onboarding_lbl.add_theme_color_override("font_color", Color("#e0f2fe"))
+	ob_hb.add_child(_onboarding_lbl)
+
+	var ob_skip := Button.new()
+	ob_skip.text = "X"
+	_style_arcade_btn(ob_skip, Color("#1e293b"), Color("#64748b"), Color("#cbd5e1"), 11)
+	ob_skip.custom_minimum_size = Vector2(26, 26)
+	ob_skip.pressed.connect(func():
+		_onboarding_dismissed = true
+		if _onboarding_panel != null:
+			_onboarding_panel.visible = false
+	)
+	ob_hb.add_child(ob_skip)
+
 
 func _build_upgrade_modal() -> void:
 	_upgrade_modal = PanelContainer.new()
@@ -1090,10 +1131,49 @@ func _apply_responsive_layout() -> void:
 	_toast_panel.offset_left = -toast_w * 0.5
 	_toast_panel.offset_right = toast_w * 0.5
 	_toast_panel.offset_top = 112.0 if is_portrait else 102.0
+	if _onboarding_panel != null:
+		var ob_w: float = minf(vp.x - 24.0, 620.0)
+		_onboarding_panel.offset_left = -ob_w * 0.5
+		_onboarding_panel.offset_right = ob_w * 0.5
+		_onboarding_panel.offset_bottom = -205.0 if is_portrait else -142.0
+		_onboarding_panel.offset_top = _onboarding_panel.offset_bottom - (56.0 if is_portrait else 44.0)
 
 
 func is_trophy_inspect_open() -> bool:
 	return _trophy_inspect_panel != null and _trophy_inspect_panel.visible
+
+
+func _update_onboarding_hint() -> void:
+	if _onboarding_panel == null or _onboarding_lbl == null:
+		return
+	if _onboarding_dismissed or IncrementalState.shift_number > 1 or IncrementalState.prestige_count > 0:
+		_onboarding_panel.visible = false
+		return
+	if IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open or is_trophy_inspect_open():
+		_onboarding_panel.visible = false
+		return
+	var drops_done: int = maxi(0, IncrementalState.get_max_energy() - IncrementalState.energy_left)
+	if drops_done >= 3:
+		_onboarding_panel.visible = false
+		return
+	_onboarding_panel.visible = true
+	var is_desc: bool = (_claw_stage != null and _claw_stage.state == ClawStage.ClawState.DESCEND)
+	if is_desc:
+		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 [SPACE] 한 번 더 → PERFECT 2배 악력 + 코인 x2!"
+		_onboarding_lbl.add_theme_color_override("font_color", Color("#fde047"))
+		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.16, 0.11, 0.04, 0.94), Color("#fde047"), 10))
+	elif drops_done == 0:
+		_onboarding_lbl.text = "★ 가이드 [1/3] 조준 & 하강: 방향키(WASD/터치)로 캡슐 위에 맞추고 [SPACE / 드롭]을 누르세요!"
+		_onboarding_lbl.add_theme_color_override("font_color", Color("#e0f2fe"))
+		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.11, 0.16, 0.92), Color("#38bdf8"), 10))
+	elif drops_done == 1:
+		_onboarding_lbl.text = "★ 가이드 [2/3] 정밀 멈춤: 하강 중 캡슐 높이에서 [SPACE] 한 번 더! ([V]로 측면 시점 확인)"
+		_onboarding_lbl.add_theme_color_override("font_color", Color("#bae6fd"))
+		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.11, 0.16, 0.92), Color("#38bdf8"), 10))
+	else:
+		_onboarding_lbl.text = "★ 가이드 [3/3] 공방 개조: 모은 코인으로 [공방 U]에서 '고토크 모터'를 강화해 보세요!"
+		_onboarding_lbl.add_theme_color_override("font_color", Color("#86efac"))
+		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.14, 0.10, 0.92), Color("#4ade80"), 10))
 
 
 func close_trophy_inspect() -> void:
