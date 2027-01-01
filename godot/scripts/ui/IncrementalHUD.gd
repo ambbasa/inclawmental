@@ -27,6 +27,7 @@ var _lbl_pity: Label
 var _btn_synergy_skip: Button
 var _btn_auto: Button
 var _btn_prestige: Button
+var _btn_view: Button
 var _btn_upg: Button
 var _tier_buttons: Dictionary = {}
 
@@ -426,12 +427,12 @@ func _build_top_bar() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_top_row2.add_child(spacer)
 
-	var btn_view := Button.new()
-	btn_view.text = "시점 [V]"
-	_style_arcade_btn(btn_view, Color("#1f2937"), Color("#94a3b8"), Color("#e2e8f0"), 14)
-	btn_view.custom_minimum_size = Vector2(78, 34)
-	btn_view.pressed.connect(func(): side_view_requested.emit())
-	_top_row2.add_child(btn_view)
+	_btn_view = Button.new()
+	_btn_view.text = "시점 [V]"
+	_style_arcade_btn(_btn_view, Color("#1f2937"), Color("#94a3b8"), Color("#e2e8f0"), 14)
+	_btn_view.custom_minimum_size = Vector2(78, 34)
+	_btn_view.pressed.connect(func(): side_view_requested.emit())
+	_top_row2.add_child(_btn_view)
 
 	var btn_cfg := Button.new()
 	btn_cfg.text = "설정"
@@ -787,7 +788,8 @@ func _update_drop_button_state() -> void:
 	if full_key == _drop_btn_mode:
 		return
 	_drop_btn_mode = full_key
-	var fsz: int = 15 if _is_compact_controls else 18
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+	var fsz: int = 24 if (vp_sz.y > vp_sz.x) else (15 if _is_compact_controls else 18)
 	match next_mode:
 		"perfect":
 			_btn_drop.text = "★ 지금 정지!" if _is_compact_controls else "★ 지금 정지! [PERFECT]"
@@ -1489,19 +1491,25 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		return
 	var is_portrait: bool = vp.y > vp.x
 	var is_narrow: bool = vp.x < 780.0
+	var compact_ctrl: bool = is_portrait or vp.x < 720.0 or DisplayServer.is_touchscreen_available()
 	if _title_lbl != null:
-		_title_lbl.visible = not is_narrow
+		_title_lbl.visible = not (is_narrow or is_portrait)
 	if _top_row1 != null:
-		_top_row1.add_theme_constant_override("separation", 8 if is_narrow else 12)
-	var f_main: int = 14 if is_narrow else 17
-	var f_sub: int = 13 if is_narrow else 15
+		_top_row1.add_theme_constant_override("separation", 14 if is_portrait else (8 if is_narrow else 12))
+	var f_main: int = 28 if is_portrait else (14 if is_narrow else 17)
+	var f_sub: int = 24 if is_portrait else (13 if is_narrow else 15)
+	var f_small: int = 22 if is_portrait else (12 if is_narrow else 14)
 	if _lbl_coins != null:
 		_lbl_coins.add_theme_font_size_override("font_size", f_main)
 		_lbl_scrap.add_theme_font_size_override("font_size", f_sub)
 		_lbl_tokens.add_theme_font_size_override("font_size", f_sub)
 		_lbl_energy.add_theme_font_size_override("font_size", f_sub)
-		_lbl_capacity.add_theme_font_size_override("font_size", 12 if is_narrow else 14)
-		_lbl_trophies.add_theme_font_size_override("font_size", 12 if is_narrow else 14)
+		_lbl_capacity.add_theme_font_size_override("font_size", f_small)
+		_lbl_trophies.add_theme_font_size_override("font_size", f_small)
+	if _btn_view != null:
+		_btn_view.text = "시점" if compact_ctrl else "시점 [V]"
+		_btn_view.custom_minimum_size = Vector2(96, 48) if is_portrait else Vector2(78, 34)
+		_style_arcade_btn(_btn_view, Color("#1f2937"), Color("#94a3b8"), Color("#e2e8f0"), 20 if is_portrait else 14)
 
 	var mod_w: float = minf(vp.x - 24.0, 800.0)
 	var mod_h: float = minf(vp.y - 140.0, 580.0)
@@ -1521,37 +1529,35 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_onboarding_panel.offset_bottom = -205.0 if is_portrait else -142.0
 		_onboarding_panel.offset_top = _onboarding_panel.offset_bottom - (56.0 if is_portrait else 44.0)
 
-	# Mobile/portrait responsive bottom controls (ArcadeVirtualJoystick + Action Cluster)
-	var compact_ctrl: bool = vp.x < 720.0
 	_is_compact_controls = compact_ctrl
 	if _dpad_panel != null:
-		var joy_sz: float = clampf(vp.x * 0.36, 124.0, 148.0) if compact_ctrl else 172.0
-		var joy_l: float = 12.0 if compact_ctrl else 18.0
+		var joy_sz: float = clampf(vp.x * 0.22, 220.0, 280.0) if is_portrait else (clampf(vp.x * 0.36, 124.0, 148.0) if compact_ctrl else 172.0)
+		var joy_l: float = 18.0 if is_portrait else (12.0 if compact_ctrl else 18.0)
 		_dpad_panel.offset_left = joy_l
 		_dpad_panel.offset_right = joy_l + joy_sz
-		_dpad_panel.offset_top = -(joy_sz + 6.0)
-		_dpad_panel.offset_bottom = -6.0
+		_dpad_panel.offset_top = -(joy_sz + 14.0)
+		_dpad_panel.offset_bottom = -14.0
 	if _action_box != null:
-		_action_box.offset_left = -222.0 if compact_ctrl else -320.0
-		_action_box.offset_right = -12.0 if compact_ctrl else -18.0
-		_action_box.offset_top = -124.0 if compact_ctrl else -132.0
-		_action_box.offset_bottom = -8.0
+		_action_box.offset_left = -410.0 if is_portrait else (-222.0 if compact_ctrl else -320.0)
+		_action_box.offset_right = -18.0 if is_portrait else (-12.0 if compact_ctrl else -18.0)
+		_action_box.offset_top = -170.0 if is_portrait else (-124.0 if compact_ctrl else -132.0)
+		_action_box.offset_bottom = -16.0 if is_portrait else -8.0
 	if _btn_drop != null:
-		_btn_drop.custom_minimum_size = Vector2(128, 54) if compact_ctrl else Vector2(180, 56)
+		_btn_drop.custom_minimum_size = Vector2(230, 74) if is_portrait else (Vector2(128, 54) if compact_ctrl else Vector2(180, 56))
 		_drop_btn_mode = ""
 		_update_drop_button_state()
 	if _btn_nudge != null:
-		_btn_nudge.custom_minimum_size = Vector2(80, 54) if compact_ctrl else Vector2(120, 56)
+		_btn_nudge.custom_minimum_size = Vector2(150, 74) if is_portrait else (Vector2(80, 54) if compact_ctrl else Vector2(120, 56))
 		_btn_nudge.text = "툭 치기" if compact_ctrl else "툭 치기 [E]"
-		_style_arcade_btn(_btn_nudge, Color("#164e63"), Color("#38bdf8"), Color("#e0f2fe"), 14 if compact_ctrl else 17)
+		_style_arcade_btn(_btn_nudge, Color("#164e63"), Color("#38bdf8"), Color("#e0f2fe"), 22 if is_portrait else (14 if compact_ctrl else 17))
 	if _btn_shake != null:
-		_btn_shake.custom_minimum_size = Vector2(104, 42) if compact_ctrl else Vector2(145, 44)
+		_btn_shake.custom_minimum_size = Vector2(185, 60) if is_portrait else (Vector2(104, 42) if compact_ctrl else Vector2(145, 44))
 		_btn_shake.text = "흔들기" if compact_ctrl else "흔들기 [R]"
-		_style_arcade_btn(_btn_shake, Color("#241b14"), Color("#b88e44"), Color("#fde68a"), 13 if compact_ctrl else 15)
+		_style_arcade_btn(_btn_shake, Color("#241b14"), Color("#b88e44"), Color("#fde68a"), 20 if is_portrait else (13 if compact_ctrl else 15))
 	if _btn_reroll != null:
-		_btn_reroll.custom_minimum_size = Vector2(104, 42) if compact_ctrl else Vector2(145, 44)
+		_btn_reroll.custom_minimum_size = Vector2(185, 60) if is_portrait else (Vector2(104, 42) if compact_ctrl else Vector2(145, 44))
 		_btn_reroll.text = "재배치" if compact_ctrl else "통 재배치"
-		_style_arcade_btn(_btn_reroll, Color("#241b14"), Color("#94a3b8"), Color("#e2e8f0"), 13 if compact_ctrl else 15)
+		_style_arcade_btn(_btn_reroll, Color("#241b14"), Color("#94a3b8"), Color("#e2e8f0"), 20 if is_portrait else (13 if compact_ctrl else 15))
 
 	if _settings_modal != null:
 		var sw: float = minf(vp.x - 24.0, 490.0)
@@ -1697,7 +1703,8 @@ func _update_onboarding_hint() -> void:
 	_onboarding_panel.visible = true
 	var is_desc: bool = (_claw_stage != null and _claw_stage.state == ClawStage.ClawState.DESCEND)
 	if is_desc:
-		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 [SPACE] 한 번 더 → PERFECT 악력 x1.65 + 코인 x%.2f!" % IncrementalState.get_perfect_coin_mult()
+		var act_hint: String = "하단 버튼" if _is_compact_controls else "[SPACE]"
+		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 %s 한 번 더 → PERFECT 악력 x1.65 + 코인 x%.2f!" % [act_hint, IncrementalState.get_perfect_coin_mult()]
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#fde047"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.16, 0.11, 0.04, 0.94), Color("#fde047"), 10))
 	elif drops_done == 0:
@@ -1705,7 +1712,7 @@ func _update_onboarding_hint() -> void:
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#e0f2fe"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.11, 0.16, 0.92), Color("#38bdf8"), 10))
 	elif drops_done == 1:
-		_onboarding_lbl.text = "★ 가이드 [2/3] 정밀 멈춤: 하강 중 캡슐 높이에서 [SPACE] 한 번 더! ([V]로 측면 시점 확인)"
+		_onboarding_lbl.text = "★ 가이드 [2/3] 정밀 멈춤: 하강 중 캡슐 높이에서 한 번 더 눌러 브레이크!" if _is_compact_controls else "★ 가이드 [2/3] 정밀 멈춤: 하강 중 캡슐 높이에서 [SPACE] 한 번 더! ([V]로 측면 시점 확인)"
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#bae6fd"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.11, 0.16, 0.92), Color("#38bdf8"), 10))
 	else:
@@ -2464,7 +2471,7 @@ func _refresh_hud() -> void:
 	if _btn_prestige != null:
 		var pend: int = IncrementalState.get_pending_prestige_tokens()
 		if pend > 0:
-			_btn_prestige.text = "★ 확장 +%d [P]" % pend
+			_btn_prestige.text = ("★ 확장 +%d" % pend) if _is_compact_controls else ("★ 확장 +%d [P]" % pend)
 			_style_arcade_btn(_btn_prestige, Color("#701a75"), Color("#fde047"), Color("#fde047"), 14)
 		else:
 			var pct: int = clampi(int(floor((IncrementalState.run_coins / IncrementalState.PRESTIGE_MIN_RUN_COINS) * 100.0)), 0, 99)
@@ -2474,10 +2481,10 @@ func _refresh_hud() -> void:
 	if _btn_upg != null:
 		var aff: int = IncrementalState.get_affordable_upgrade_count()
 		if aff > 0:
-			_btn_upg.text = "★ 개조 (%d) [U]" % aff
+			_btn_upg.text = ("★ 개조 (%d)" % aff) if _is_compact_controls else ("★ 개조 (%d) [U]" % aff)
 			_style_arcade_btn(_btn_upg, Color("#78350f"), Color("#fde047"), Color("#fef08a"), 14)
 		else:
-			_btn_upg.text = "개조 [U]"
+			_btn_upg.text = "개조" if _is_compact_controls else "개조 [U]"
 			_style_arcade_btn(_btn_upg, Color("#3a2614"), Color("#b88e44"), Color("#fef3c7"), 14)
 
 	if IncrementalState.get_upgrade_level("auto_claw_ai") <= 0:
