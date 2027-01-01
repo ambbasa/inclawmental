@@ -10,6 +10,8 @@ var _target_xz := Vector2.ZERO
 var _has_target: bool = false
 var _drop_wait: float = 0.0
 var _auto_braked_this_drop: bool = false
+var _last_target_id: int = 0
+var _avoid_ids: Array[int] = []
 
 
 func bind_stage(stage: ClawStage) -> void:
@@ -32,13 +34,16 @@ func _physics_process(delta: float) -> void:
 		_claw_stage.input_move = Vector2.ZERO
 		if not _auto_braked_this_drop:
 			var ai_lv: int = IncrementalState.get_upgrade_level("auto_claw_ai")
-			if ai_lv >= 2:
+			if ai_lv >= 1:
 				var ts: Dictionary = _claw_stage.get_clamp_timing_state()
 				if bool(ts.get("valid", false)):
+					var dy: float = float(ts.get("dy", 9.0))
 					var should_brake: bool = false
 					if ai_lv >= 3 and bool(ts.get("in_perfect", false)):
 						should_brake = true
-					elif ai_lv == 2 and (bool(ts.get("in_perfect", false)) or (bool(ts.get("in_good", false)) and float(ts.get("dy", 9.0)) <= 0.04)):
+					elif ai_lv == 2 and (bool(ts.get("in_perfect", false)) or (bool(ts.get("in_good", false)) and dy <= 0.05)):
+						should_brake = true
+					elif ai_lv == 1 and bool(ts.get("in_good", false)) and dy <= 0.095:
 						should_brake = true
 					if should_brake:
 						_auto_braked_this_drop = true
@@ -61,7 +66,7 @@ func _physics_process(delta: float) -> void:
 
 	var cur_xz := Vector2(_claw_stage.trolley_pos.x, _claw_stage.trolley_pos.z)
 	var diff: Vector2 = _target_xz - cur_xz
-	if diff.length() > 0.08:
+	if diff.length() > 0.04:
 		_claw_stage.input_move = diff.normalized()
 	else:
 		_claw_stage.input_move = Vector2.ZERO
@@ -83,7 +88,11 @@ func score_capsule_entry(entry: Dictionary, cap_kg: float) -> float:
 	var liftable_mult: float = 1.0 if liftable else 0.04
 	var vault_bonus: float = 3.5 if (is_v and liftable) else 1.0
 	var dex_bonus: float = 1.5 if (pid != "" and not IncrementalState.trophy_collection.has(pid)) else 1.0
-	return val * liftable_mult * vault_bonus * dex_bonus
+	var rb_node = entry.get("rb")
+	var height_mult: float = 1.0
+	if rb_node != null and is_instance_valid(rb_node):
+		height_mult = clampf(0.15 + maxf(0.0, rb_node.position.y - 0.15) * 3.5, 0.15, 3.0)
+	return val * liftable_mult * vault_bonus * dex_bonus * height_mult
 
 
 func _pick_best_target() -> void:
@@ -95,13 +104,27 @@ func _pick_best_target() -> void:
 	var cap_kg: float = IncrementalState.get_lift_capacity_kg()
 	var best_score: float = -1.0
 	var best_xz := Vector2(0.0, 0.0)
+	var best_id: int = 0
 	for entry in caps:
 		var rb: RigidBody3D = entry.get("rb")
 		if not is_instance_valid(rb):
 			continue
+		if absf(rb.position.x) > 0.90 or absf(rb.position.z) > 0.78:
+			continue
 		var score: float = score_capsule_entry(entry, cap_kg)
+		var rid: int = rb.get_instance_id()
+		if _avoid_ids.has(rid):
+			score *= 0.15
 		if score > best_score:
 			best_score = score
 			best_xz = Vector2(clampf(rb.position.x, -0.95, 0.95), clampf(rb.position.z, -0.82, 0.82))
+			best_id = rid
+	if best_id != 0:
+		if best_id == _last_target_id:
+			if not _avoid_ids.has(best_id):
+				_avoid_ids.append(best_id)
+				if _avoid_ids.size() > 4:
+					_avoid_ids.pop_front()
+		_last_target_id = best_id
 	_target_xz = best_xz
 	_has_target = true

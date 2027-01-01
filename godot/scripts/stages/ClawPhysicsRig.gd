@@ -308,18 +308,19 @@ func sync_mods() -> void:
 	if prongs.size() != want_prongs:
 		build_assembly(want_prongs)
 	var grip_lv := IncrementalState.get_mod_level("power_grip")
+	var rubber_lv := IncrementalState.get_mod_level("rubber_tip")
 	var hook_lv := IncrementalState.get_mod_level("l_hook")
 	var swivel_lv := IncrementalState.get_mod_level("swivel")
 
 	if is_instance_valid(claw_hub):
 		claw_hub.axis_lock_angular_y = (swivel_lv <= 0)
-	_grip_friction = (0.30 + float(grip_lv) * 0.10) * IncrementalState.get_prong_friction_mult()
+	_grip_friction = (0.30 + float(grip_lv) * 0.10 + float(rubber_lv) * 0.20) * IncrementalState.get_prong_friction_mult()
 	if _prong_phys_mat != null:
 		_prong_phys_mat.friction = _grip_friction
 		_prong_phys_mat.rough = (_grip_friction >= 0.60)
 	for tm in tip_meshes:
 		if is_instance_valid(tm):
-			tm.material_override = _rubber_tip_mat if grip_lv >= 1 else _stock_tip_mat
+			tm.material_override = _rubber_tip_mat if (rubber_lv >= 1 or grip_lv >= 1) else _stock_tip_mat
 	for hm in hook_meshes:
 		if is_instance_valid(hm):
 			hm.visible = hook_lv >= 1
@@ -625,6 +626,10 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				slip_scale *= (0.55 if hook_lv == 1 else 0.22)
 			elif hook_lv >= 1 and pkey == "capsule_metal_hex":
 				slip_scale *= (0.88 if hook_lv == 1 else 0.78)
+			var rubber_lv_s := IncrementalState.get_mod_level("rubber_tip")
+			if rubber_lv_s >= 1:
+				var rubber_per_lv := 0.18 if pkey == "capsule_tumbler" else 0.11
+				slip_scale *= maxf(0.46, 1.0 - float(rubber_lv_s) * rubber_per_lv)
 			var laser_lv_s := IncrementalState.get_mod_level("precision_laser")
 			if laser_lv_s >= 1:
 				slip_scale *= maxf(0.84, 1.0 - float(laser_lv_s) * 0.05)

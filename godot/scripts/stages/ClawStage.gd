@@ -410,13 +410,14 @@ func _init_drop_solenoid_profile() -> void:
 	var swivel_lv := IncrementalState.get_mod_level("swivel")
 	# Readable arcade solenoid VR2 PWM voltage profile & worn-linkage 1-prong asymmetry (power_grip Lv2+ stabilizes 100%)
 	var dip_roll := randf()
-	var act_prof: Dictionary = {"low_voltage_chance": IncrementalState.get_low_voltage_chance(), "weak_prong_scale": 0.72, "vr2_drop_bias": 1.0}
-	var act_low_v := float(act_prof.get("low_v_prob", 0.24))
-	if grip_lv == 0:
-		var dip_p := clampf(act_low_v - float(swivel_lv) * 0.05, 0.08, 0.55)
+	var act_low_v := IncrementalState.get_low_voltage_chance()
+	if act_low_v <= 0.0:
+		_drop_vr2_jitter = randf_range(0.95, 1.12)
+	elif grip_lv == 0:
+		var dip_p := clampf(act_low_v - float(swivel_lv) * 0.05, 0.0, 0.55)
 		_drop_vr2_jitter = randf_range(0.45, 0.58) if dip_roll < dip_p else randf_range(0.92, 1.12)
 	elif grip_lv == 1:
-		var dip_p1 := clampf(act_low_v * 0.62 - float(swivel_lv) * 0.03, 0.06, 0.40)
+		var dip_p1 := clampf(act_low_v * 0.62 - float(swivel_lv) * 0.03, 0.0, 0.40)
 		_drop_vr2_jitter = randf_range(0.54, 0.68) if dip_roll < dip_p1 else randf_range(0.95, 1.14)
 	elif grip_lv == 2:
 		_drop_vr2_jitter = randf_range(0.92, 1.08)

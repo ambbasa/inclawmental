@@ -30,6 +30,7 @@ func _initialize() -> void:
 		"test_phase2_stack_nudge_and_avalanche",
 		"test_phase3_prestige_and_specialty_shells",
 		"test_contact_based_perfect_window",
+		"test_rubber_grip_and_low_voltage_and_auto_ai",
 		"test_30_shift_progression_simulation",
 	]:
 		var ok: Variant = await call(t)
@@ -196,6 +197,51 @@ func test_contact_based_perfect_window() -> bool:
 	return true
 
 
+func test_rubber_grip_and_low_voltage_and_auto_ai() -> bool:
+	var main: Node = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var stage = main.get("claw_stage")
+	_inc.reset_fresh(true)
+	stage._sync_claw_mods()
+	var f0: float = stage.physics_rig._prong_phys_mat.friction
+	_inc.upgrade_levels["rubber_grip"] = 1
+	stage._sync_claw_mods()
+	var f1: float = stage.physics_rig._prong_phys_mat.friction
+	_inc.upgrade_levels["rubber_grip"] = 3
+	stage._sync_claw_mods()
+	var f3: float = stage.physics_rig._prong_phys_mat.friction
+	assert_true(absf((f1 - f0) - 0.20) < 0.01, "rubber_grip Lv1 adds +0.20 prong friction")
+	assert_true(absf((f3 - f0) - 0.60) < 0.02, "rubber_grip Lv3 adds +0.60 prong friction")
+
+	_inc.reset_fresh(true)
+	_inc.upgrade_levels["voltage_stabilizer"] = 2
+	var low_v_hits := 0
+	for _i in range(60):
+		stage._consecutive_misses = 0
+		stage._init_drop_solenoid_profile()
+		if stage.is_voltage_low():
+			low_v_hits += 1
+	assert_eq(low_v_hits, 0, "voltage_stabilizer Lv2 eliminates low-voltage drops")
+
+	var auto_ctrl: Node = (load("res://scripts/stages/AutoClawController.gd") as GDScript).new()
+	var rb_top := RigidBody3D.new()
+	rb_top.position = Vector3(0.0, 0.75, 0.0)
+	var rb_low := RigidBody3D.new()
+	rb_low.position = Vector3(0.0, 0.18, 0.0)
+	var e_top := {"mass": 0.45, "prize_id": "brass_gear", "shell_key": "capsule_standard", "is_vault": false, "rb": rb_top}
+	var e_low := {"mass": 0.45, "prize_id": "brass_gear", "shell_key": "capsule_standard", "is_vault": false, "rb": rb_low}
+	assert_true(auto_ctrl.score_capsule_entry(e_top, 0.85) > auto_ctrl.score_capsule_entry(e_low, 0.85) * 2.0, "AutoClaw strongly prioritizes exposed top-layer prizes")
+	rb_top.free()
+	rb_low.free()
+	auto_ctrl.free()
+
+	main.queue_free()
+	await process_frame
+	return true
+
+
 func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -> float:
 	var main: Node = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
@@ -228,6 +274,8 @@ func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -
 	var has_target := false
 	var braked := false
 	var wait_t := 0.0
+	var last_id: int = 0
+	var avoid_ids: Array[int] = []
 	var dt := 1.0 / float(Engine.physics_ticks_per_second)
 	var frames := 0
 	while int(st["done"]) < drops and frames < drops * 1800:
@@ -242,6 +290,7 @@ func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -
 			if not has_target:
 				var best_y := -99.0
 				var best := Vector2.ZERO
+				var best_id: int = 0
 				for e in stage.spawner.get_capsules():
 					var rb = e.get("rb")
 					if not is_instance_valid(rb):
@@ -251,9 +300,18 @@ func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -
 					var p: Vector3 = rb.position
 					if absf(p.x) > 0.9 or absf(p.z) > 0.8:
 						continue
-					if p.y > best_y:
-						best_y = p.y
+					var rid: int = rb.get_instance_id()
+					var eff_y: float = p.y - (0.5 if avoid_ids.has(rid) else 0.0)
+					if eff_y > best_y:
+						best_y = eff_y
 						best = Vector2(p.x, p.z)
+						best_id = rid
+				if best_id != 0:
+					if best_id == last_id and not avoid_ids.has(best_id):
+						avoid_ids.append(best_id)
+						if avoid_ids.size() > 4:
+							avoid_ids.pop_front()
+					last_id = best_id
 				target = best
 				has_target = true
 				wait_t = 0.0
@@ -281,7 +339,7 @@ func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -
 
 
 func test_30_shift_progression_simulation() -> bool:
-	var measured_base_rate: float = await _measure_real_physics_capture_rate(10, 1, 424242)
+	var measured_base_rate: float = await _measure_real_physics_capture_rate(12, 1, 424242)
 	assert_true(measured_base_rate > 0.0 and measured_base_rate < 1.0, "real-physics T1 capture rate in (0, 1)")
 	_inc.reset_fresh(true)
 	_inc.rng.seed = 424242
