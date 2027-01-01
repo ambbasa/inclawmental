@@ -785,6 +785,10 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	_inc.coins = 500.0
 	var aff_rich: int = _inc.get_affordable_upgrade_count()
 	assert_true(aff_rich >= 3, "affordable upgrade count >= 3 with 500 coins")
+	assert_true(_inc.get_affordable_upgrade_count_in_category("torque") >= 1, "torque category has affordable upgrade with 500 coins")
+	var bought_all: int = _inc.buy_all_affordable_upgrades()
+	assert_true(bought_all >= 3, "buy_all_affordable_upgrades buys multiple affordable upgrades")
+	assert_eq(_inc.get_affordable_upgrade_count(), 0, "no affordable upgrades remain after buy_all_affordable_upgrades")
 
 	_save.clear_save()
 	return true

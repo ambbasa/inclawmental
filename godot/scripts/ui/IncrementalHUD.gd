@@ -95,6 +95,8 @@ var _upgrade_list_box: VBoxContainer
 var _cat_buttons: Dictionary = {}
 var _btn_prestige_tab: Button
 var _btn_collection_tab: Button
+var _btn_buy_all_upg: Button
+var _cat_base_labels: Dictionary = {}
 var _selected_cat: String = "torque"
 
 var _shift_modal: PanelContainer
@@ -1153,8 +1155,21 @@ func _build_upgrade_modal() -> void:
 	h_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 	h_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(h_lbl)
+	_btn_buy_all_upg = Button.new()
+	_btn_buy_all_upg.name = "BuyAllAffordableButton"
+	_btn_buy_all_upg.text = "★ 일괄 개조"
+	_style_arcade_btn(_btn_buy_all_upg, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 14)
+	_btn_buy_all_upg.pressed.connect(func():
+		var n: int = IncrementalState.buy_all_affordable_upgrades()
+		if n > 0:
+			AudioManager.play_sfx("jackpot", 1.12, -3.0)
+			_show_toast("★ 일괄 개조 완료! %d개 업그레이드 적용!" % n, Color("#4ade80"))
+			_rebuild_upgrade_list()
+	)
+	header.add_child(_btn_buy_all_upg)
+
 	var close_btn := Button.new()
-	close_btn.text = "닫기 [U]"
+	close_btn.text = "닫기 [ESC]"
 	_style_arcade_btn(close_btn, Color("#3a2614"), Color("#f59e0b"), Color("#fef3c7"), 15)
 	close_btn.pressed.connect(toggle_upgrade_modal)
 	header.add_child(close_btn)
@@ -1178,6 +1193,7 @@ func _build_upgrade_modal() -> void:
 		)
 		tabs.add_child(tb)
 		_cat_buttons[cid] = tb
+		_cat_base_labels[cid] = String(cat["label"])
 
 	# Special Tabs Row: Prestige Expansion + Trophy Collection / Set Bonuses
 	var special_tabs := HBoxContainer.new()
@@ -1754,13 +1770,34 @@ func _rebuild_upgrade_list() -> void:
 	for ch in _upgrade_list_box.get_children():
 		ch.queue_free()
 
-	# Highlight active tab
+	# Update one-click Buy All Affordable header button
+	if _btn_buy_all_upg != null:
+		var total_aff: int = IncrementalState.get_affordable_upgrade_count()
+		_btn_buy_all_upg.visible = total_aff > 0
+		_btn_buy_all_upg.text = "★ 일괄 개조 (%d)" % total_aff
+
+	# Highlight active tab & show per-category affordable count badges
 	for cid in _cat_buttons.keys():
+		var cid_s: String = String(cid)
 		var b: Button = _cat_buttons[cid]
-		var active: bool = (_selected_cat == String(cid))
-		_style_arcade_btn(b, Color("#451a03") if active else Color("#241b14"), Color("#fde047") if active else Color("#b88e44"), Color("#fef3c7"), 14)
+		var active: bool = (_selected_cat == cid_s)
+		var c_aff: int = IncrementalState.get_affordable_upgrade_count_in_category(cid_s)
+		var base_l: String = String(_cat_base_labels.get(cid_s, cid_s))
+		b.text = "%s (%d)" % [base_l, c_aff] if c_aff > 0 else base_l
+		var bg_c: Color = Color("#451a03") if active else (Color("#2c1d0e") if c_aff > 0 else Color("#241b14"))
+		var bd_c: Color = Color("#fde047") if active else (Color("#f59e0b") if c_aff > 0 else Color("#78716c"))
+		var tx_c: Color = Color("#fef08a") if (active or c_aff > 0) else Color("#d6d3d1")
+		_style_arcade_btn(b, bg_c, bd_c, tx_c, 14)
 	var p_active: bool = (_selected_cat == "prestige")
-	_style_arcade_btn(_btn_prestige_tab, Color("#581c87") if p_active else Color("#2e1065"), Color("#f472b6") if p_active else Color("#c084fc"), Color("#fdf4ff"), 14)
+	var p_aff: int = IncrementalState.get_affordable_prestige_count()
+	var pend_tok: int = IncrementalState.get_pending_prestige_tokens()
+	if pend_tok > 0:
+		_btn_prestige_tab.text = "★ 점포 확장 (+%d 토큰 준비!)" % pend_tok
+	elif p_aff > 0:
+		_btn_prestige_tab.text = "★ 점포 확장 (영구 개조 %d)" % p_aff
+	else:
+		_btn_prestige_tab.text = "★ 점포 확장 (환생 · 영구 개조)"
+	_style_arcade_btn(_btn_prestige_tab, Color("#581c87") if p_active else Color("#2e1065"), Color("#fde047") if (pend_tok > 0 or p_aff > 0) else (Color("#f472b6") if p_active else Color("#c084fc")), Color("#fdf4ff"), 14)
 	var c_active: bool = (_selected_cat == "collection")
 	if _btn_collection_tab != null:
 		_btn_collection_tab.text = "◆ 도감·진열장 (%d/%d · 세트 버프)" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]

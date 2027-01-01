@@ -237,6 +237,45 @@ func get_affordable_upgrade_count() -> int:
 	return cnt
 
 
+func get_affordable_upgrade_count_in_category(cat_id: String) -> int:
+	var cnt: int = 0
+	for u in UpgradeTreeData.get_upgrades_in_category(cat_id):
+		if can_buy_upgrade(String(u["id"])):
+			cnt += 1
+	return cnt
+
+
+func get_affordable_prestige_count() -> int:
+	var cnt: int = 0
+	for pu in UpgradeTreeData.PRESTIGE_UPGRADES:
+		if can_buy_prestige_upgrade(String(pu["id"])):
+			cnt += 1
+	return cnt
+
+
+func buy_all_affordable_upgrades(max_purchases: int = 32) -> int:
+	var bought: int = 0
+	while bought < max_purchases:
+		var best_id: String = ""
+		var best_score: float = INF
+		for u in UpgradeTreeData.UPGRADES:
+			var uid: String = String(u["id"])
+			if not can_buy_upgrade(uid):
+				continue
+			var lv: int = get_upgrade_level(uid)
+			var cost: Dictionary = UpgradeTreeData.get_cost(uid, lv)
+			var score: float = float(cost["coins"]) + float(cost["scrap"]) * 40.0
+			if score < best_score:
+				best_score = score
+				best_id = uid
+		if best_id.is_empty():
+			break
+		if not buy_upgrade(best_id):
+			break
+		bought += 1
+	return bought
+
+
 func buy_upgrade(upgrade_id: String) -> bool:
 	if not can_buy_upgrade(upgrade_id):
 		return false

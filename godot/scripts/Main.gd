@@ -149,6 +149,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if hud.is_trophy_inspect_open():
 				hud.close_trophy_inspect()
 				return
+			if IncrementalState.is_upgrade_modal_open:
+				hud.toggle_upgrade_modal()
+				return
 	if IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open:
 		if _last_hovered_trophy != "":
 			_last_hovered_trophy = ""
