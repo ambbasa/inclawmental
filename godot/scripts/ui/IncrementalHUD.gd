@@ -481,6 +481,12 @@ func _on_prize_captured(res: Dictionary) -> void:
 		fsz = 26
 	var c_mult: float = float(res.get("combo_mult", 1.0))
 	var c_streak: int = int(res.get("combo_streak", 0))
+	if bool(res.get("is_vault", false)):
+		txt = "★ 황금 금고 개봉! +%d 코인 · 토큰 +1!" % c
+		col = Color("#fde047"); fsz = 27
+	elif bool(res.get("recovery_bonus", false)):
+		txt = "★ 회수 +30%! " + txt
+		col = Color("#fb923c"); fsz = maxi(fsz, 24)
 	if c_mult > 1.01:
 		txt += "  [%d연속 x%.2f]" % [c_streak, c_mult]
 	_spawn_floating_popup(txt, col, fsz)
@@ -617,6 +623,16 @@ func _build_bottom_controls() -> void:
 		EventBus.claw_reroll_requested.emit()
 	)
 	sub_acts.add_child(btn_reroll)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed:
+		var kc: int = (event as InputEventKey).keycode
+		if kc in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+			if _dpad_flags["up"] or _dpad_flags["down"] or _dpad_flags["left"] or _dpad_flags["right"]:
+				_dpad_flags["up"] = false; _dpad_flags["down"] = false
+				_dpad_flags["left"] = false; _dpad_flags["right"] = false
+				_sync_dpad_vector()
 
 
 func _sync_dpad_vector() -> void:
@@ -1032,6 +1048,27 @@ func _rebuild_upgrade_list() -> void:
 		desc_lbl.add_theme_color_override("font_color", Color("#d6d3d1"))
 		info.add_child(desc_lbl)
 
+		var evo_recipes: Array[Dictionary] = ClawEvolutionData.get_recipes_for_upgrade(uid)
+		for er in evo_recipes:
+			var eid: String = String(er["id"])
+			var unlocked_evo: bool = IncrementalState.has_evolution(eid)
+			var partner_id: String = String(er["req_b"]) if String(er["req_a"]) == uid else String(er["req_a"])
+			var partner_req: int = int(er["req_b_lv"]) if String(er["req_a"]) == uid else int(er["req_a_lv"])
+			var self_req: int = int(er["req_a_lv"]) if String(er["req_a"]) == uid else int(er["req_b_lv"])
+			var partner_name: String = String(UpgradeTreeData.get_upgrade_def(partner_id).get("name", partner_id))
+			var evo_lbl := Label.new()
+			if unlocked_evo:
+				evo_lbl.text = "★ 진화 활성: [%s]" % String(er["name"])
+				evo_lbl.add_theme_color_override("font_color", Color("#4ade80"))
+			else:
+				evo_lbl.text = "◆ 진화 레시피: [%s] (현재 Lv.%d/%d + %s Lv.%d/%d)" % [
+					String(er["name"]), lv, self_req, partner_name, IncrementalState.get_upgrade_level(partner_id), partner_req
+				]
+				evo_lbl.add_theme_color_override("font_color", Color(String(er["color"])))
+			evo_lbl.add_theme_font_size_override("font_size", 11)
+			evo_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			info.add_child(evo_lbl)
+
 		var buy_btn := Button.new()
 		buy_btn.custom_minimum_size = Vector2(146, 44)
 		if lv >= max_lv:
@@ -1209,7 +1246,7 @@ func _build_collection_panel_contents() -> void:
 	mas_card.add_child(mv)
 	var m_title := Label.new()
 	var nm_txt: String = ("최고 아차상: %dcm" % IncrementalState.best_near_miss_cm) if IncrementalState.best_near_miss_cm > 0 else "아차상 기록 없음"
-	m_title.text = "◆ 플레이 숙련도 (자동 성장)  |  %s" % nm_txt
+	m_title.text = "◆ 플레이 숙련도 (자동 성장)  |  %s  |  금고 개봉: %d회" % [nm_txt, IncrementalState.vaults_cracked]
 	m_title.add_theme_font_size_override("font_size", 14)
 	m_title.add_theme_color_override("font_color", Color("#e9d5ff"))
 	mv.add_child(m_title)
@@ -1223,6 +1260,17 @@ func _build_collection_panel_contents() -> void:
 	m_body.add_theme_color_override("font_color", Color("#d6d3d1"))
 	m_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mv.add_child(m_body)
+	var evo_lines: Array[String] = []
+	for eid in ClawEvolutionData.get_all_ids():
+		var ed: Dictionary = ClawEvolutionData.get_evolution(eid)
+		var ok: bool = IncrementalState.has_evolution(eid)
+		evo_lines.append("  └─ %s %s: %s" % ["[★ 해금]" if ok else "[잠김]", String(ed["name"]), String(ed["desc"])])
+	var evo_box := Label.new()
+	evo_box.text = "◆ 크레인 진화 (%d/3)\n%s" % [IncrementalState.unlocked_evolutions.size(), "\n".join(evo_lines)]
+	evo_box.add_theme_font_size_override("font_size", 12)
+	evo_box.add_theme_color_override("font_color", Color("#bae6fd"))
+	evo_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mv.add_child(evo_box)
 
 	# 2) Tier 2/5 + 5/5 Set Bonus Cards + Prize Lists by Tier (#08, #19)
 	var half_descs: Dictionary = {

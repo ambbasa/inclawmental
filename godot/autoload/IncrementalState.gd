@@ -83,6 +83,9 @@ var mastery_perfects: int = 0
 var mastery_avalanches: int = 0
 var mastery_captures: int = 0
 var best_near_miss_cm: int = 0
+# Pillar 1 (#06 Weapon Evolution) & Pillar 2 (#07/#04 Heavy Vault Ability Gating)
+var unlocked_evolutions: Array[String] = []
+var vaults_cracked: int = 0
 
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
@@ -108,6 +111,7 @@ func reset_fresh(apply_endowed: bool = false) -> void:
 	prestige_levels.clear()
 	shift_number = 1
 	upgrade_levels.clear()
+	unlocked_evolutions.clear()
 	trophy_collection.clear()
 	displayed_trophies.clear()
 	current_tier = 1
@@ -133,6 +137,8 @@ func reset_fresh(apply_endowed: bool = false) -> void:
 	mastery_avalanches = 0
 	mastery_captures = 0
 	best_near_miss_cm = 0
+	unlocked_evolutions.clear()
+	vaults_cracked = 0
 	pity_counter = ENDOWED_PITY_START if apply_endowed else 0
 	start_new_shift(false)
 	if apply_endowed:
@@ -234,6 +240,7 @@ func buy_upgrade(upgrade_id: String) -> bool:
 	elif upgrade_id == "trophy_shelf_slots":
 		_refresh_displayed_trophies()
 
+	check_and_unlock_evolutions()
 	EventBus.upgrade_purchased.emit(upgrade_id, next_lv)
 	EventBus.mods_changed.emit()
 	add_fever_charge(20.0 + float(maxi(0, avalanche_count - 1)) * 12.0)
@@ -275,6 +282,7 @@ func perform_prestige() -> int:
 	current_tier = 1
 	unlocked_tiers = [1]
 	upgrade_levels.clear()
+	unlocked_evolutions.clear()
 	auto_claw_enabled = false
 	is_shift_summary_open = false
 	_refresh_displayed_trophies()
@@ -423,9 +431,85 @@ func record_near_miss(dist_cm: int) -> Dictionary:
 	return {"dist_cm": dist_cm, "best_cm": best_near_miss_cm, "is_pb": is_pb, "bonus_scrap": bonus_scrap}
 
 
+# --- Pillar 1: Claw Evolution Recipes (#06 Weapon Evolution) ---
+
+func has_evolution(evo_id: String) -> bool:
+	return unlocked_evolutions.has(evo_id)
+
+
+func check_and_unlock_evolutions() -> Array[String]:
+	var newly_unlocked: Array[String] = []
+	for evo_id in ClawEvolutionData.EVOLUTIONS.keys():
+		var eid: String = String(evo_id)
+		if unlocked_evolutions.has(eid):
+			continue
+		var edef: Dictionary = ClawEvolutionData.EVOLUTIONS[eid]
+		var lv_a: int = get_upgrade_level(String(edef["req_a"]))
+		var lv_b: int = get_upgrade_level(String(edef["req_b"]))
+		if lv_a >= int(edef["req_a_lv"]) and lv_b >= int(edef["req_b_lv"]):
+			unlocked_evolutions.append(eid)
+			newly_unlocked.append(eid)
+			AudioManager.play_sfx("evolve_ascend", 1.0, -1.0)
+			EventBus.camera_zoom_punch_requested.emit(-2.5, 0.25)
+			EventBus.toast_requested.emit("★ 크레인 진화 해금! [%s] — %s" % [String(edef["name"]), String(edef["desc"])], Color(String(edef["color"])))
+	return newly_unlocked
+
+
+# --- Pillar 2: Heavy Jackpot Vault Ability Gating (#07 / #04) ---
+
+func get_vault_required_mass_kg(tier_id: int = -1) -> float:
+	var t: int = current_tier if tier_id < 0 else tier_id
+	match t:
+		1: return 2.20
+		2: return 3.40
+		_: return 4.80
+
+
+func is_vault_overloaded(vault_mass_kg: float) -> bool:
+	# Strictly gated by actual lift capacity (true Ability Gating — requires upgrading Motor Torque)
+	return vault_mass_kg > get_lift_capacity_kg()
+
+
+func on_vault_extracted(tier_id: int = -1) -> Dictionary:
+	var t: int = current_tier if tier_id < 0 else tier_id
+	var bonus_coins: float = roundf(150.0 * float(t) * get_coin_payout_mult())
+	var bonus_scrap: int = 5 * t
+	var bonus_tokens: int = 1
+	coins += bonus_coins
+	lifetime_coins += bonus_coins
+	run_coins += bonus_coins
+	shift_coins_earned += bonus_coins
+	scrap += bonus_scrap
+	shift_scrap_earned += bonus_scrap
+	golden_tokens += bonus_tokens
+	vaults_cracked += 1
+	shift_captures += 1
+	AudioManager.play_sfx("jackpot", 1.05, 0.0)
+	EventBus.camera_shake_requested.emit(0.38)
+	EventBus.camera_zoom_punch_requested.emit(-3.6, 0.30)
+	EventBus.toast_requested.emit("★ 초중량 황금 금고 개봉! +%d 코인 · 고철 +%d · 황금 토큰 +1!" % [int(bonus_coins), bonus_scrap], Color("#fde047"))
+	EventBus.resources_changed.emit()
+	EventBus.shift_state_changed.emit()
+	save_now()
+	return {
+		"prize_id": "vault_heavy",
+		"prize_name": "초중량 황금 금고",
+		"shell_key": "vault_heavy",
+		"variant": "gold",
+		"coins": bonus_coins,
+		"scrap": bonus_scrap,
+		"coils": 0,
+		"tokens": bonus_tokens,
+		"is_vault": true,
+		"avalanche_count": 1,
+		"avalanche_mult": 1.0,
+	}
+
+
 func get_magnet_radius_mult() -> float:
 	var syn: float = 1.55 if active_synergy_id == "magnet_vortex" else 1.0
-	return (1.0 + _get_trophy_buff_total("magnet_pct")) * syn
+	var evo: float = 1.65 if has_evolution("tesla_arc_claw") else 1.0
+	return (1.0 + _get_trophy_buff_total("magnet_pct")) * syn * evo
 
 
 func get_prong_friction_mult() -> float:
@@ -593,7 +677,8 @@ func get_nudge_impulse_strength() -> float:
 	var base_n: float = 1.35 + float(get_upgrade_level("nudge_sweeper")) * 0.55
 	var p_mult: float = 1.0 + float(get_prestige_level("prestige_shockwave_nudge")) * 0.35
 	var syn_m: float = 1.70 if active_synergy_id == "seismic_nudge" else 1.0
-	return base_n * p_mult * syn_m
+	var evo_m: float = 1.40 if has_evolution("seismic_crusher_claw") else 1.0
+	return base_n * p_mult * syn_m * evo_m
 
 
 func get_nudge_radius() -> float:
@@ -640,7 +725,7 @@ func consume_energy_for_drop() -> bool:
 	return true
 
 
-func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: float) -> Dictionary:
+func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: float, recovery_bonus: bool = false) -> Dictionary:
 	prize_id = PrizeCatalog.migrate_prize_id(prize_id)
 	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, PrizeCatalog.PRIZES["brass_gear"])
 	var sdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(shell_key, PrizeCatalog.CAPSULE_PHYSICS["capsule_standard"])
@@ -660,6 +745,10 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		variant = "holo"
 	elif vroll < gold_cut:
 		variant = "gold"
+	var midas_promoted: bool = false
+	if variant == "normal" and has_evolution("midas_alchemy_claw") and rng.randf() < 0.35:
+		variant = "gold"
+		midas_promoted = true
 	if variant == "normal":
 		pity_counter += 1
 	else:
@@ -676,7 +765,9 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 	var perfect_m: float = get_perfect_coin_mult() if perfect_bonus else 1.0
 	var next_streak: int = consecutive_captures + 1
 	var combo_m: float = get_combo_mult(next_streak)
-	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult * perfect_m * combo_m)
+	var midas_m: float = 1.25 if (has_evolution("midas_alchemy_claw") and variant != "normal") else 1.0
+	var rec_m: float = 1.30 if recovery_bonus else 1.0
+	var earned_coins: float = roundf(base_c * shell_m * tier_m * vmult * get_coin_payout_mult() * av_mult * perfect_m * combo_m * midas_m * rec_m)
 
 	var earned_scrap: int = 0
 	var scrap_ch: float = float(sdef.get("scrap_chance", 0.0))
@@ -777,6 +868,8 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		"fever_active": fever_active,
 		"combo_streak": consecutive_captures,
 		"combo_mult": combo_m,
+		"midas_promoted": midas_promoted,
+		"recovery_bonus": recovery_bonus,
 	}
 
 
@@ -1071,6 +1164,8 @@ func to_dict() -> Dictionary:
 		"mastery_avalanches": mastery_avalanches,
 		"mastery_captures": mastery_captures,
 		"best_near_miss_cm": best_near_miss_cm,
+		"unlocked_evolutions": unlocked_evolutions.duplicate(),
+		"vaults_cracked": vaults_cracked,
 		"last_saved_unix": int(Time.get_unix_time_from_system()),
 	}
 
@@ -1103,6 +1198,13 @@ func from_dict(d: Dictionary) -> void:
 	mastery_avalanches = maxi(0, int(d.get("mastery_avalanches", 0)))
 	mastery_captures = maxi(0, int(d.get("mastery_captures", 0)))
 	best_near_miss_cm = maxi(0, int(d.get("best_near_miss_cm", 0)))
+	vaults_cracked = maxi(0, int(d.get("vaults_cracked", 0)))
+	unlocked_evolutions.clear()
+	var raw_evos: Array = d.get("unlocked_evolutions", [])
+	for ev in raw_evos:
+		var ev_s: String = String(ev)
+		if ClawEvolutionData.EVOLUTIONS.has(ev_s) and not unlocked_evolutions.has(ev_s):
+			unlocked_evolutions.append(ev_s)
 	pity_counter = clampi(int(d.get("pity_counter", 0)), 0, PITY_THRESHOLD - 1)
 	var raw_syn: String = String(d.get("active_synergy_id", ""))
 	active_synergy_id = raw_syn if SynergyModuleData.MODULES.has(raw_syn) else ""

@@ -257,6 +257,9 @@ func respawn_bin_capsules() -> void:
 	for b_i in range(box_variants.size()):
 		_spawn_single_prize(cap_variants.size() + b_i, box_variants[b_i], stack_slots[b_i], mass_scale, pool, native_pool)
 
+	# Pillar 2 (#07 Reward Anticipation + #04 Ability Gating): 1 visible Heavy Jackpot Vault front-center
+	_spawn_single_prize(cap_variants.size() + box_variants.size(), "vault_heavy", Vector3(0.06, 0.96, -0.05), 1.0, pool, native_pool)
+
 
 func _build_chute_pyramid_slots(count: int) -> Array[Vector3]:
 	var slots: Array[Vector3] = []
@@ -321,7 +324,7 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 	var udef: Dictionary = PrizeCatalog.PRIZES[hid]
 	var cap_r: float = float(pdef["radius"])
 	var is_box: bool = bool(pdef.get("is_box", false))
-	var scaled_mass: float = roundf(float(pdef["mass"]) * mass_scale * 100.0) / 100.0
+	var scaled_mass: float = IncrementalState.get_vault_required_mass_kg(IncrementalState.current_tier) if pkey == "vault_heavy" else (roundf(float(pdef["mass"]) * mass_scale * 100.0) / 100.0)
 
 	var rb := RigidBody3D.new()
 	rb.name = "Cap_%d_%s" % [idx, pkey]
@@ -355,8 +358,34 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		bcs.shape = bsh
 		rb.add_child(bcs)
 
+		var is_vault: bool = (pkey == "vault_heavy")
 		var is_bullion: bool = (pkey == "gold_bullion")
-		if is_bullion:
+		if is_vault:
+			# Pillar 2: Armored Obsidian & Brass Jackpot Vault + Tall Golden Light Beam
+			var v_body_mat := StandardMaterial3D.new()
+			v_body_mat.albedo_color = Color("#1e293b")
+			v_body_mat.metallic = 0.88; v_body_mat.roughness = 0.26
+			var v_trim_mat := StandardMaterial3D.new()
+			v_trim_mat.albedo_color = Color("#fbbf24")
+			v_trim_mat.metallic = 0.96; v_trim_mat.roughness = 0.16
+			v_trim_mat.emission_enabled = true; v_trim_mat.emission = Color("#f59e0b"); v_trim_mat.emission_energy_multiplier = 0.65
+			var v_body := MeshInstance3D.new()
+			var vbm := BoxMesh.new(); vbm.size = bsize * Vector3(0.96, 0.94, 0.96)
+			v_body.mesh = vbm; v_body.material_override = v_body_mat
+			v_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(v_body)
+			var v_band := MeshInstance3D.new()
+			var vtm := BoxMesh.new(); vtm.size = bsize * Vector3(1.01, 0.26, 1.01)
+			v_band.mesh = vtm; v_band.material_override = v_trim_mat
+			v_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(v_band)
+			var v_lock := MeshInstance3D.new()
+			var vlm := CylinderMesh.new(); vlm.top_radius = 0.08; vlm.bottom_radius = 0.08; vlm.height = 0.05; vlm.radial_segments = 12
+			v_lock.mesh = vlm; v_lock.position = Vector3(0.0, bsize.y * 0.49, 0.0); v_lock.material_override = v_trim_mat
+			v_lock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(v_lock)
+			_attach_rarity_beam(rb, Color("#fde047"), 1.05, 0.14)
+		elif is_bullion:
 			# Gleaming stepped solid 24K gold bullion ingot (instantly distinct from acrylic boxes)
 			var gold_mat := StandardMaterial3D.new()
 			gold_mat.albedo_color = Color("#f5b82e")
@@ -393,6 +422,7 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 			stamp_mat.albedo_color = Color("#fef08a")
 			stamp_mat.roughness = 0.14
 			stamp_mat.metallic = 0.98
+			_attach_rarity_beam(rb, Color("#fbbf24"), 0.58, 0.095)
 			stamp_mat.emission_enabled = true
 			stamp_mat.emission = Color("#fde047")
 			stamp_mat.emission_energy_multiplier = 0.55
@@ -613,7 +643,8 @@ func check_chute_captures() -> bool:
 			rb.queue_free()
 			_capsules.remove_at(i)
 
-			var res: Dictionary = IncrementalState.on_capsule_extracted(prize_id, pkey, cap_mass)
+			var is_rec: bool = bool(entry.get("recovery_marked", false))
+			var res: Dictionary = IncrementalState.on_vault_extracted(IncrementalState.current_tier) if pkey == "vault_heavy" else IncrementalState.on_capsule_extracted(prize_id, pkey, cap_mass, is_rec)
 			var av_c: int = int(res.get("avalanche_count", 1))
 			var is_special: bool = bool(res.get("is_new_trophy", false)) or String(res.get("variant", "normal")) != "normal" or pkey == "gold_bullion" or av_c >= 2
 			var use_hit_stop: bool = (av_c >= 2) or String(res.get("variant", "normal")) != "normal" or pkey == "gold_bullion"
@@ -645,10 +676,15 @@ func check_chute_captures() -> bool:
 				msg = "★ GOLD 변종! " + msg
 			if bool(res["is_new_trophy"]):
 				msg += " [진열장 등록!]"
-			if bool(res["energy_refunded"]):
+			if bool(res.get("midas_promoted", false)):
+				msg = "★ 연금술 골드 승격! " + msg
+			if bool(res.get("recovery_bonus", false)):
+				msg = "★ 회수 성공 +30%! " + msg
+			if bool(res.get("energy_refunded", false)):
 				msg += " [EN+1 환급]"
-			var toast_col: Color = Color("#f472b6") if av_count >= 2 else (Color("#67e8f9") if is_special else Color("#fde047"))
-			EventBus.toast_requested.emit(msg, toast_col)
+			if not bool(res.get("is_vault", false)):
+				var toast_col: Color = Color("#f472b6") if av_count >= 2 else (Color("#67e8f9") if is_special else Color("#fde047"))
+				EventBus.toast_requested.emit(msg, toast_col)
 	return any_captured
 
 
@@ -886,3 +922,63 @@ func _build_hollow_hemisphere_mesh(radius: float, radial_segments: int, rings: i
 				st.set_color(Color.WHITE); st.set_normal(p10.normalized()); st.add_vertex(p10)
 				st.set_color(Color.WHITE); st.set_normal(p11.normalized()); st.add_vertex(p11)
 	return st.commit()
+
+
+func _attach_rarity_beam(rb: RigidBody3D, col: Color, height: float, rad: float) -> void:
+	var beam := MeshInstance3D.new()
+	beam.name = "RarityBeam"
+	var cm := CylinderMesh.new()
+	cm.top_radius = rad * 0.45
+	cm.bottom_radius = rad
+	cm.height = height
+	cm.radial_segments = 10
+	beam.mesh = cm
+	beam.position = Vector3(0.0, height * 0.5 + 0.08, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.24)
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rb.add_child(beam)
+
+
+func clear_recovery_markers() -> void:
+	for entry in _capsules:
+		if bool(entry.get("recovery_marked", false)):
+			entry["recovery_marked"] = false
+			var rb: RigidBody3D = entry.get("rb")
+			if is_instance_valid(rb):
+				var ring := rb.get_node_or_null("RecoveryRing")
+				if ring != null:
+					ring.queue_free()
+
+
+func mark_recovery_prize(target_entry: Dictionary) -> bool:
+	clear_recovery_markers()
+	if target_entry.is_empty():
+		return false
+	var target_rb: RigidBody3D = target_entry.get("rb")
+	if not is_instance_valid(target_rb):
+		return false
+	for entry in _capsules:
+		if entry.get("rb") == target_rb:
+			entry["recovery_marked"] = true
+			var ring := MeshInstance3D.new()
+			ring.name = "RecoveryRing"
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.22; tm.outer_radius = 0.265; tm.rings = 16; tm.ring_segments = 6
+			ring.mesh = tm
+			var rmat := StandardMaterial3D.new()
+			rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			rmat.albedo_color = Color("#fb923c", 0.85)
+			ring.material_override = rmat
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			target_rb.add_child(ring)
+			return true
+	return false

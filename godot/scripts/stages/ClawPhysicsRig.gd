@@ -20,6 +20,7 @@ var _rubber_tip_mat: StandardMaterial3D
 var _hook_mat: StandardMaterial3D
 var _prong_phys_mat: PhysicsMaterial
 var _grip_friction: float = 0.30
+var last_carried_entry: Dictionary = {}
 
 
 func _init(stage: StageBase) -> void:
@@ -493,6 +494,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			var d_pocket := b.global_position.distance_to(pocket_center)
 			if d_pocket <= 0.65:
 				any_carried = true
+				last_carried_entry = entry
 				b.collision_mask = 1
 				b.sleeping = false
 				var max_step := maxf(0.08, claw_hub.linear_velocity.length() * delta + 0.04)
@@ -519,7 +521,20 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 			continue
 		if not lifting_or_chute and not entry.has("_lift_ecc"):
 			entry["_lift_ecc"] = Vector2(b.position.x - _trolley_pos.x, b.position.z - _trolley_pos.z).length()
+		var pkey_chk: String = String(entry.get("phys_key", ""))
+		if pkey_chk == "vault_heavy":
+			var v_mass: float = float(entry.get("mass", b.mass))
+			if IncrementalState.is_vault_overloaded(v_mass):
+				if not bool(entry.get("_overload_notified", false)):
+					entry["_overload_notified"] = true
+					AudioManager.play_sfx("pulley_strain", 0.92, -1.0)
+					EventBus.claw_overload_triggered.emit(v_mass, IncrementalState.get_lift_capacity_kg(), b.global_position)
+					EventBus.toast_requested.emit("◆ 초중량 금고! 인양력 %.2fkg 필요 (현재 %.2fkg — 모터 토크 개조)" % [v_mass, IncrementalState.get_lift_capacity_kg()], Color("#fb923c"))
+				# Slight dramatic tremble without lifting
+				b.apply_central_force(Vector3(0.0, -b.mass * 18.0, 0.0))
+				continue
 		any_carried = true
+		last_carried_entry = entry
 		var rel_v := b.linear_velocity - claw_hub.linear_velocity
 		var to_p := pocket_center - b.global_position
 		b.sleeping = false
@@ -607,15 +622,18 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 	var pocket := claw_hub.global_position + Vector3(0.0, -0.34, 0.0)
 	var radius := (0.40 + float(mag_lv) * 0.05) * IncrementalState.get_magnet_radius_mult()
 	var force_mag := 1.85 + float(mag_lv) * 0.85
+	var has_tesla: bool = IncrementalState.has_evolution("tesla_arc_claw")
 	for entry in capsules:
 		var is_mag := bool(entry["magnetic"])
-		if not is_mag and mag_lv < 3:
+		if not is_mag and mag_lv < 3 and not has_tesla:
 			continue
 		var rb: RigidBody3D = entry["rb"]
 		if not is_instance_valid(rb):
 			continue
 		var cap_mass: float = float(entry.get("mass", rb.mass))
-		if IncrementalState.is_capsule_overloaded(cap_mass) and rb.global_position.distance_to(claw_hub.global_position) < 0.42:
+		var is_vault: bool = String(entry.get("phys_key", "")) == "vault_heavy"
+		var over: bool = IncrementalState.is_vault_overloaded(cap_mass) if is_vault else IncrementalState.is_capsule_overloaded(cap_mass)
+		if over and rb.global_position.distance_to(claw_hub.global_position) < 0.42:
 			if not bool(entry.get("_overload_notified", false)):
 				entry["_overload_notified"] = true
 				EventBus.claw_overload_triggered.emit(cap_mass, IncrementalState.get_lift_capacity_kg(), rb.global_position)
@@ -624,7 +642,7 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 		var dist := d.length()
 		if dist > 0.03 and dist < radius:
 			rb.sleeping = false
-			var non_mag_scale := 1.0 if is_mag else 0.24
+			var non_mag_scale := 1.0 if is_mag else (0.65 if has_tesla else 0.24)
 			var taper := clampf((dist - 0.04) / maxf(radius - 0.04, 0.1), 0.30, 1.0)
 			var pull := d.normalized() * (force_mag * taper * non_mag_scale)
 			if dist < 0.26:
@@ -636,11 +654,14 @@ func apply_magnet_pull(_delta: float, capsules: Array[Dictionary]) -> void:
 
 func apply_chaos_shockwave(capsules: Array[Dictionary]) -> void:
 	var chaos_lv := IncrementalState.get_mod_level("chaos_shockwave")
-	if chaos_lv <= 0 or claw_hub == null:
+	var has_seismic := IncrementalState.has_evolution("seismic_crusher_claw")
+	if (chaos_lv <= 0 and not has_seismic) or claw_hub == null:
 		return
 	var origin := claw_hub.global_position + Vector3(0.0, -0.42, 0.0)
 	var hub_xz := Vector2(claw_hub.global_position.x, claw_hub.global_position.z)
 	var chute_dir := _stage.to_global(Vector3(-0.84, 0.45, 0.72)) - origin
+	var shock_r := 1.22 if has_seismic else 0.88
+	var shock_mult := 1.45 if has_seismic else 1.0
 	for entry in capsules:
 		var rb: RigidBody3D = entry["rb"]
 		if not is_instance_valid(rb):
@@ -649,9 +670,9 @@ func apply_chaos_shockwave(capsules: Array[Dictionary]) -> void:
 		var xz_d := Vector2(rb.global_position.x - hub_xz.x, rb.global_position.z - hub_xz.y).length()
 		if xz_d < 0.28:
 			continue
-		if rb.global_position.distance_to(origin) < 0.88:
+		if rb.global_position.distance_to(origin) < shock_r:
 			rb.sleeping = false
-			rb.apply_central_impulse(chute_dir.normalized() * (0.75 + float(chaos_lv) * 0.35))
+			rb.apply_central_impulse(chute_dir.normalized() * (0.75 + float(maxi(1, chaos_lv)) * 0.35) * shock_mult)
 	EventBus.camera_shake_requested.emit(0.28)
 
 

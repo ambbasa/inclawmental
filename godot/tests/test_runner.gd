@@ -21,6 +21,7 @@ func _initialize() -> void:
 		"test_step5_shift_synergy_modules_3pick1",
 		"test_step6_offline_passive_earnings_and_cap",
 		"test_reward_overhaul_and_anti_slop_systems",
+		"test_all_4_pillars_evolution_vault_recovery",
 		"test_upgrade_tree_integrity",
 		"test_overload_torque_threshold",
 		"test_shift_loop_and_combo_refund",
@@ -631,6 +632,68 @@ func test_reward_overhaul_and_anti_slop_systems() -> bool:
 	_inc.reset_fresh()
 	_inc.from_dict(snap)
 	assert_eq(_inc.best_near_miss_cm, 18, "best_near_miss_cm survives save roundtrip")
+
+	_save.clear_save()
+	return true
+
+
+func test_all_4_pillars_evolution_vault_recovery() -> bool:
+	# Pillar 1: Claw Evolution Recipes (#06 Weapon Evolution)
+	_inc.reset_fresh()
+	assert_eq(ClawEvolutionData.EVOLUTIONS.size(), 3, "3 claw evolution recipes defined")
+	var base_mag: float = _inc.get_magnet_radius_mult()
+	var base_nudge: float = _inc.get_nudge_impulse_strength()
+	_inc.upgrade_levels["magnet_coil"] = 2
+	_inc.upgrade_levels["hydraulic_boost"] = 2
+	var newly1: Array[String] = _inc.check_and_unlock_evolutions()
+	assert_true(newly1.has("tesla_arc_claw"), "tesla_arc_claw unlocks at magnet_coil 2 + hydraulic_boost 2")
+	assert_true(_inc.has_evolution("tesla_arc_claw"), "has_evolution returns true for tesla_arc_claw")
+	assert_true(absf(_inc.get_magnet_radius_mult() - base_mag * 1.65) < 0.01, "tesla_arc_claw boosts magnet radius +65%")
+
+	_inc.upgrade_levels["landing_shockwave"] = 2
+	_inc.upgrade_levels["nudge_sweeper"] = 2
+	var newly2: Array[String] = _inc.check_and_unlock_evolutions()
+	assert_true(newly2.has("seismic_crusher_claw"), "seismic_crusher_claw unlocks at shockwave 2 + sweeper 2")
+	assert_true(_inc.get_nudge_impulse_strength() > base_nudge * 1.35, "seismic_crusher_claw boosts nudge impulse +40%")
+
+	_inc.upgrade_levels["coin_multiplier"] = 3
+	_inc.upgrade_levels["scrap_extractor"] = 2
+	var newly3: Array[String] = _inc.check_and_unlock_evolutions()
+	assert_true(newly3.has("midas_alchemy_claw"), "midas_alchemy_claw unlocks at coin_mult 3 + scrap_ext 2")
+	assert_eq(_inc.unlocked_evolutions.size(), 3, "all 3 evolutions unlocked")
+
+	# Pillar 2: Heavy Jackpot Vault Ability Gating (#07 / #04)
+	_inc.reset_fresh()
+	var t1_req: float = _inc.get_vault_required_mass_kg(1)
+	assert_true(absf(t1_req - 2.20) < 0.001, "T1 heavy vault requires 2.20kg lift")
+	assert_true(_inc.is_vault_overloaded(t1_req), "stock 0.85kg lift cannot lift T1 vault")
+	_inc.upgrade_levels["motor_torque"] = 3 # 0.85 + 1.65 = 2.50kg
+	assert_true(not _inc.is_vault_overloaded(t1_req), "motor_torque Lv3 (2.50kg) unlocks T1 vault lift")
+	var tokens_before: int = _inc.golden_tokens
+	var vres: Dictionary = _inc.on_vault_extracted(1)
+	assert_true(bool(vres.get("is_vault", false)), "vault extraction marked is_vault")
+	assert_eq(_inc.golden_tokens, tokens_before + 1, "vault awards +1 golden token")
+	assert_eq(_inc.vaults_cracked, 1, "vaults_cracked incremented to 1")
+	assert_true(float(vres["coins"]) >= 150.0, "vault awards at least 150 coins")
+
+	# Pillar 3: Dropped Loot Recovery Bonus (+30%) (#17)
+	_inc.reset_fresh()
+	_inc.rng.seed = 4242
+	var normal_res: Dictionary = _inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45, false)
+	_inc.reset_fresh()
+	_inc.rng.seed = 4242
+	var rec_res: Dictionary = _inc.on_capsule_extracted("brass_gear", "capsule_standard", 0.45, true)
+	assert_true(bool(rec_res.get("recovery_bonus", false)), "recovery_bonus flag set")
+	assert_true(float(rec_res["coins"]) >= float(normal_res["coins"]) * 1.25, "recovery capture grants +30% bonus coins")
+
+	# Save roundtrip for evolutions & vaults_cracked
+	_inc.unlocked_evolutions.assign(["tesla_arc_claw"])
+	_inc.vaults_cracked = 2
+	var snap: Dictionary = _inc.to_dict()
+	_inc.reset_fresh()
+	_inc.from_dict(snap)
+	assert_true(_inc.has_evolution("tesla_arc_claw"), "unlocked_evolutions survives save roundtrip")
+	assert_eq(_inc.vaults_cracked, 2, "vaults_cracked survives save roundtrip")
 
 	_save.clear_save()
 	return true

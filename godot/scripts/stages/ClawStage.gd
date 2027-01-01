@@ -248,6 +248,8 @@ func trigger_drop(auto_timeout: bool = false) -> void:
 	_captured_this_turn = false
 	_had_carry_this_turn = false
 	_closest_drop_to_chute_m = 99.0
+	if physics_rig != null:
+		physics_rig.last_carried_entry = {}
 	_clamp_timing_grade = ""
 	_descend_elapsed = 0.0
 	_slack_timer = 0.0
@@ -298,6 +300,8 @@ func trigger_nudge_tap() -> void:
 	_captured_this_turn = false
 	_had_carry_this_turn = false
 	_closest_drop_to_chute_m = 99.0
+	if physics_rig != null:
+		physics_rig.last_carried_entry = {}
 	_clamp_timing_grade = ""
 	_descend_elapsed = 0.0
 	_slack_timer = 0.0
@@ -923,6 +927,9 @@ func _step_claw_state(delta: float) -> void:
 						EventBus.toast_requested.emit("위로 코인 +2 적립", Color("#fbbf24"))
 				if _captured_this_turn:
 					_consecutive_misses = 0
+					spawner.clear_recovery_markers()
+				elif _had_carry_this_turn and physics_rig != null and not physics_rig.last_carried_entry.is_empty():
+					spawner.mark_recovery_prize(physics_rig.last_carried_entry)
 				elif not false:
 					_consecutive_misses += 1
 					if _consecutive_misses >= 2 and IncrementalState.energy_left > 0:
