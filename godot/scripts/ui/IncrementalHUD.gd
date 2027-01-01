@@ -49,6 +49,8 @@ var _ti_title: Label
 var _ti_badges: Label
 var _ti_body: Label
 var _ti_set_lbl: Label
+var _trophy_tooltip_panel: PanelContainer
+var _trophy_tooltip_lbl: Label
 
 # Phase 3: Live Avalanche Combo Meter & Floating Popups
 var _avalanche_panel: PanelContainer
@@ -136,6 +138,7 @@ func _ready() -> void:
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.evolution_unlocked.connect(_show_evolution_banner)
 	EventBus.trophy_inspected.connect(_show_trophy_inspect)
+	EventBus.trophy_hovered.connect(_on_trophy_hovered)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
 	EventBus.offline_earnings_ready.connect(_show_offline_modal)
 	_apply_responsive_layout()
@@ -783,6 +786,21 @@ func _build_toast() -> void:
 	_ti_set_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ti_vb.add_child(_ti_set_lbl)
 
+	# Cursor Hover Tooltip for 3D Trophy Shelf (non-blocking)
+	_trophy_tooltip_panel = PanelContainer.new()
+	_trophy_tooltip_panel.name = "TrophyHoverTooltip"
+	_trophy_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trophy_tooltip_panel.visible = false
+	_trophy_tooltip_panel.z_index = 26
+	_trophy_tooltip_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.05, 0.04, 0.94), Color("#fde047"), 8))
+	add_child(_trophy_tooltip_panel)
+
+	_trophy_tooltip_lbl = Label.new()
+	_trophy_tooltip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trophy_tooltip_lbl.add_theme_font_size_override("font_size", 12)
+	_trophy_tooltip_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
+	_trophy_tooltip_panel.add_child(_trophy_tooltip_lbl)
+
 
 func _build_upgrade_modal() -> void:
 	_upgrade_modal = PanelContainer.new()
@@ -1083,7 +1101,39 @@ func close_trophy_inspect() -> void:
 		_trophy_inspect_panel.visible = false
 
 
+func _on_trophy_hovered(prize_id: String, screen_pos: Vector2) -> void:
+	if _trophy_tooltip_panel == null or _trophy_tooltip_lbl == null:
+		return
+	if prize_id == "" or is_trophy_inspect_open():
+		_trophy_tooltip_panel.visible = false
+		return
+	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, {})
+	if pdef.is_empty():
+		_trophy_tooltip_panel.visible = false
+		return
+	var rec: Dictionary = IncrementalState.trophy_collection.get(prize_id, {})
+	var best_v: String = String(rec.get("best_variant", "normal"))
+	var v_tag: String = "◈ 홀로 x6" if best_v == "holo" else ("★ 골드 x3" if best_v == "gold" else "일반 x1")
+	var v_mult: float = float(PrizeCatalog.VARIANT_MULTS.get(best_v, 1.0))
+	var cps_v: float = float(pdef.get("base_cps", 0.5)) * v_mult
+	_trophy_tooltip_lbl.text = "★ %s [%s]\n+%.1f/s · %s  (클릭하여 상세 보기)" % [
+		String(pdef.get("name", prize_id)),
+		v_tag,
+		cps_v,
+		String(pdef.get("buff_label", "-")),
+	]
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var tip_w: float = 250.0
+	var tip_h: float = 52.0
+	var px: float = clampf(screen_pos.x - tip_w - 14.0, 12.0, maxf(12.0, vp.x - tip_w - 12.0))
+	var py: float = clampf(screen_pos.y - tip_h - 10.0, 68.0, maxf(68.0, vp.y - tip_h - 12.0))
+	_trophy_tooltip_panel.position = Vector2(px, py)
+	_trophy_tooltip_panel.visible = true
+
+
 func _show_trophy_inspect(prize_id: String) -> void:
+	if _trophy_tooltip_panel != null:
+		_trophy_tooltip_panel.visible = false
 	if _trophy_inspect_panel == null:
 		return
 	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, {})

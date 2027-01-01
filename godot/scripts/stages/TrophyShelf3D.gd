@@ -9,6 +9,8 @@ var _shelf_root: Node3D
 var _slot_mounts: Array[Node3D] = []
 var _figurine_nodes: Array[Node3D] = []
 var _displayed_entries: Array[Dictionary] = []
+var _hover_ring: MeshInstance3D
+var _hovered_prize_id: String = ""
 var _rot_t: float = 0.0
 
 
@@ -29,7 +31,13 @@ func _process(delta: float) -> void:
 	for i in range(_figurine_nodes.size()):
 		var n: Node3D = _figurine_nodes[i]
 		if is_instance_valid(n):
-			n.rotation.y = _rot_t * 0.75 + float(i) * 0.6
+			var is_hov: bool = (i < _displayed_entries.size() and String(_displayed_entries[i].get("prize_id", "")) == _hovered_prize_id and _hovered_prize_id != "")
+			n.rotation.y = _rot_t * (1.85 if is_hov else 0.75) + float(i) * 0.6
+			var target_s: float = 1.14 if is_hov else 1.0
+			n.scale = n.scale.lerp(Vector3.ONE * target_s, clampf(delta * 14.0, 0.0, 1.0))
+	if is_instance_valid(_hover_ring) and _hover_ring.visible:
+		var pulse: float = 1.0 + sin(_rot_t * 7.0) * 0.06
+		_hover_ring.scale = Vector3(pulse, 1.0, pulse)
 
 
 func _build_shelf_frame() -> void:
@@ -82,6 +90,22 @@ func _build_shelf_frame() -> void:
 			mount.position = Vector3(sx, sy + 0.04, 0.0)
 			_shelf_root.add_child(mount)
 			_slot_mounts.append(mount)
+
+	# Golden hover aura ring (zero shadow overhead)
+	_hover_ring = MeshInstance3D.new()
+	_hover_ring.name = "TrophyHoverAura"
+	var htm := TorusMesh.new()
+	htm.inner_radius = 0.128; htm.outer_radius = 0.162; htm.rings = 18; htm.ring_segments = 6
+	_hover_ring.mesh = htm
+	var hmat := StandardMaterial3D.new()
+	hmat.albedo_color = Color("#fef9c3")
+	hmat.emission_enabled = true
+	hmat.emission = Color("#fde047")
+	hmat.emission_energy_multiplier = 2.8
+	_hover_ring.material_override = hmat
+	_hover_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hover_ring.visible = false
+	add_child(_hover_ring)
 
 
 func rebuild_trophies() -> void:
@@ -180,3 +204,20 @@ func pick_trophy_from_ray(ray_origin: Vector3, ray_dir: Vector3) -> String:
 			best_t = t
 			best_pid = String(entry.get("prize_id", ""))
 	return best_pid
+
+
+func set_hovered_trophy(prize_id: String) -> void:
+	_hovered_prize_id = prize_id
+	if not is_instance_valid(_hover_ring):
+		return
+	if prize_id == "":
+		_hover_ring.visible = false
+		return
+	for entry in _displayed_entries:
+		if String(entry.get("prize_id", "")) == prize_id:
+			var holder: Node3D = entry.get("holder")
+			if is_instance_valid(holder):
+				_hover_ring.global_position = holder.global_position + Vector3(0.0, 0.025, 0.0)
+				_hover_ring.visible = true
+				return
+	_hover_ring.visible = false

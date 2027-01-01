@@ -24,6 +24,7 @@ var _fov_punch: float = 0.0
 var _evo_reveal_timer: float = 0.0
 var _evo_reveal_duration: float = 1.65
 var _evo_reveal_focus := Vector3(0.0, 1.65, 0.0)
+var _last_hovered_trophy: String = ""
 
 
 func _ready() -> void:
@@ -145,6 +146,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.close_trophy_inspect()
 			return
 	if IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open:
+		if _last_hovered_trophy != "":
+			_last_hovered_trophy = ""
+			if trophy_shelf != null:
+				trophy_shelf.set_hovered_trophy("")
+			EventBus.trophy_hovered.emit("", Vector2.ZERO)
+		return
+	if event is InputEventMouseMotion:
+		if camera != null and trophy_shelf != null and vp_view != null:
+			var mm: InputEventMouseMotion = event as InputEventMouseMotion
+			var vp_pos_m: Vector2 = vp_view.view_transform().affine_inverse() * mm.position
+			var h_pid: String = trophy_shelf.pick_trophy_from_ray(camera.project_ray_origin(vp_pos_m), camera.project_ray_normal(vp_pos_m))
+			if h_pid != _last_hovered_trophy:
+				_last_hovered_trophy = h_pid
+				trophy_shelf.set_hovered_trophy(h_pid)
+				if h_pid != "":
+					AudioManager.play_sfx("ui_brass_hover", 1.18, -10.0)
+				EventBus.trophy_hovered.emit(h_pid, mm.position)
+			elif h_pid != "":
+				EventBus.trophy_hovered.emit(h_pid, mm.position)
 		return
 	if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		if camera != null and trophy_shelf != null and vp_view != null:
