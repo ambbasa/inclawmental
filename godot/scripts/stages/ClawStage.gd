@@ -465,7 +465,7 @@ func get_clamp_timing_state() -> Dictionary:
 	var pkey_t := String(best_entry.get("phys_key", best_entry.get("shell_key", "capsule_standard")))
 	var sdef_t: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(pkey_t, {})
 	var half_h := float(sdef_t.get("box_size", Vector3(0.34, 0.28, 0.34)).y) * 0.5 if bool(sdef_t.get("is_box", false)) else float(sdef_t.get("radius", 0.19))
-	var sweet_y := best_rb.position.y + half_h + 0.24
+	var sweet_y := best_rb.position.y + half_h + 0.21
 	var dy := hub_p.y - sweet_y
 	var grip_lv := IncrementalState.get_mod_level("power_grip")
 	# Asymmetric PERFECT & GOOD windows: upper bounds stay fixed (never widen into mid-air),

@@ -185,7 +185,7 @@ func test_contact_based_perfect_window() -> bool:
 	var pkey: String = String(sample.get("phys_key", sample.get("shell_key", "capsule_standard")))
 	var sdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(pkey, {})
 	var half_h: float = float(sdef.get("box_size", Vector3(0.34, 0.28, 0.34)).y) * 0.5 if bool(sdef.get("is_box", false)) else float(sdef.get("radius", 0.19))
-	stage.physics_rig.claw_hub.position = Vector3(rb.position.x, rb.position.y + half_h + 0.24, rb.position.z)
+	stage.physics_rig.claw_hub.position = Vector3(rb.position.x, rb.position.y + half_h + 0.21, rb.position.z)
 	var ts: Dictionary = stage.get_clamp_timing_state()
 	assert_true(bool(ts.get("valid", false)), "timing state valid above capsule")
 	assert_true(bool(ts.get("in_perfect", false)), "contact height triggers PERFECT window")
