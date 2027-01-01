@@ -240,6 +240,18 @@ const UPGRADES: Array[Dictionary] = [
 		"scrap_step": 1,
 		"prereq": "stack_density",
 	},
+	{
+		"id": "overclock_core",
+		"category": "chute",
+		"name": "무한 오버클럭 코어",
+		"desc": "후반 무한 투자 코어: 모든 코인 +12% & 인양력 +0.15kg / Lv (최대 Lv.99)",
+		"max_level": 99,
+		"base_coins": 2500.0,
+		"growth": 1.85,
+		"scrap_base": 6,
+		"scrap_step": 4,
+		"prereq": "chute_bouncer",
+	},
 
 	# 6. Automation & Trophy Shelf
 	{

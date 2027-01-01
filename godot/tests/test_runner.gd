@@ -98,7 +98,7 @@ func test_prize_catalog_and_procedural_meshes() -> bool:
 
 func test_upgrade_tree_integrity() -> bool:
 	assert_eq(UpgradeTreeData.CATEGORIES.size(), 6, "6 upgrade axes")
-	assert_eq(UpgradeTreeData.UPGRADES.size(), 21, "21 core upgrades")
+	assert_eq(UpgradeTreeData.UPGRADES.size(), 22, "22 core upgrades (21 core + overclock_core)")
 	for u in UpgradeTreeData.UPGRADES:
 		var uid: String = String(u["id"])
 		var c0: float = float(UpgradeTreeData.get_cost(uid, 0)["coins"])
@@ -153,8 +153,8 @@ func test_trophy_shelf_passive_cps() -> bool:
 func test_tier_unlock_and_save_roundtrip() -> bool:
 	_inc.reset_fresh()
 	assert_true(not _inc.can_unlock_tier(2), "T2 locked at 0 coins")
-	_inc.coins = 500.0
-	assert_true(_inc.can_unlock_tier(2), "T2 unlockable at 500 coins")
+	_inc.coins = 700.0
+	assert_true(_inc.can_unlock_tier(2), "T2 unlockable at 700 coins")
 	assert_true(_inc.unlock_or_select_tier(2), "T2 unlocked")
 	assert_eq(_inc.current_tier, 2, "active tier is T2")
 
@@ -256,11 +256,11 @@ func test_phase3_prestige_and_specialty_shells() -> bool:
 
 	# Discover trophy & earn > 500 run_coins
 	_inc.on_capsule_extracted("brass_gear", "gold_bullion", 1.85)
-	_inc.coins = 30000.0
-	_inc.run_coins = 30000.0
+	_inc.coins = 70000.0
+	_inc.run_coins = 70000.0
 	_inc.buy_upgrade("motor_torque")
 	var pend: int = _inc.get_pending_prestige_tokens()
-	assert_true(pend >= 2, "at least 2 prestige tokens at 30000 run_coins")
+	assert_true(pend >= 2, "at least 2 prestige tokens at 70000 run_coins")
 
 	var earned: int = _inc.perform_prestige()
 	assert_eq(earned, pend, "perform_prestige awards exact pending tokens")
@@ -340,7 +340,7 @@ func test_step1_clockwork_catalog_buffs_sets_and_pity() -> bool:
 		_inc.on_capsule_extracted(pid, "capsule_standard", 0.45)
 	assert_true(_inc.has_tier_set_bonus(3), "T3 5/5 set bonus active")
 	assert_true(_inc.get_coin_payout_mult() > coin_before_t3 * 1.30, "T3 set bonus x1.35 coin payout")
-	_inc.run_coins = 5000.0
+	_inc.run_coins = 12000.0
 	assert_true(_inc.get_pending_prestige_tokens() >= 3, "T3 set bonus adds +2 prestige tokens")
 
 	# 30-grab Pity test: set pity_counter to 29 -> next extraction must be gold or holo and reset counter to 0
@@ -679,6 +679,15 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	_inc.upgrade_levels["motor_torque"] = 6
 	assert_true(not _inc.is_vault_overloaded(_inc.get_vault_required_mass_kg(3)), "T3 heavy vault liftable at max motor_torque Lv.6")
 	assert_true(_save.get_screen_shake_scale() > 0.0, "SaveManager.get_screen_shake_scale works")
+	_inc.upgrade_levels["coin_multiplier"] = 1
+	_inc.upgrade_levels["chute_bouncer"] = 1
+	_inc.coins = 5000.0
+	_inc.scrap = 20
+	var lift_before_oc: float = _inc.get_lift_capacity_kg()
+	var coin_before_oc: float = _inc.get_coin_payout_mult()
+	assert_true(_inc.buy_upgrade("overclock_core"), "overclock_core endgame sink purchasable")
+	assert_true(_inc.get_lift_capacity_kg() > lift_before_oc, "overclock_core boosts lift capacity")
+	assert_true(_inc.get_coin_payout_mult() > coin_before_oc, "overclock_core boosts coin payout")
 	assert_true(float(vres["coins"]) >= 150.0, "vault awards at least 150 coins")
 
 	# Pillar 3: Dropped Loot Recovery Bonus (+30%) (#17)

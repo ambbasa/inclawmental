@@ -255,9 +255,9 @@ func buy_upgrade(upgrade_id: String) -> bool:
 # --- Prestige (Arcade Expansion) Loop ---
 
 func get_pending_prestige_tokens() -> int:
-	if run_coins < 5000.0:
+	if run_coins < 12000.0:
 		return 0
-	var base_tokens: int = int(floor(pow(run_coins / 5000.0, 0.42)))
+	var base_tokens: int = int(floor(pow(run_coins / 12000.0, 0.42)))
 	var dex_bonus: int = int(trophy_collection.size() / 4)
 	var royal_bonus: int = 2 if has_tier_set_bonus(3) else (1 if has_tier_half_set_bonus(3) else 0)
 	return maxi(1, base_tokens + dex_bonus + royal_bonus)
@@ -532,7 +532,7 @@ func get_avalanche_window() -> float:
 
 
 func get_lift_capacity_kg() -> float:
-	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55 + float(get_prestige_level("prestige_titan_winch")) * 0.45
+	var base_kg: float = 0.85 + float(get_upgrade_level("motor_torque")) * 0.55 + float(get_upgrade_level("overclock_core")) * 0.15 + float(get_prestige_level("prestige_titan_winch")) * 0.45
 	var set_bonus: float = 0.15 if has_tier_set_bonus(1) else (0.06 if has_tier_half_set_bonus(1) else 0.0)
 	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct") + set_bonus
 	var syn_mult: float = 1.45 if active_synergy_id == "titan_hydraulic" else (0.75 if active_synergy_id == "glass_claw" else 1.0)
@@ -629,7 +629,7 @@ func get_chute_bouncer_mult() -> float:
 
 
 func get_coin_payout_mult() -> float:
-	var upg: float = 1.0 + float(get_upgrade_level("coin_multiplier")) * 0.25
+	var upg: float = 1.0 + float(get_upgrade_level("coin_multiplier")) * 0.25 + float(get_upgrade_level("overclock_core")) * 0.12
 	var trophy: float = 1.0 + _get_trophy_buff_total("coin_pct")
 	var royal_mult: float = 1.35 if has_tier_set_bonus(3) else 1.0
 	var fever_m: float = 1.5 if fever_active else 1.0
