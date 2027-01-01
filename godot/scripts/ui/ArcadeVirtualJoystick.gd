@@ -1,7 +1,8 @@
 class_name ArcadeVirtualJoystick
 extends Control
 
-## 360-degree analog arcade virtual joystick for mobile touch & desktop mouse-drag.
+## Ornate brass D-pad + 360-degree analog thumb-disc arcade controller.
+## Works seamlessly with mobile multi-touch drag, directional tap, and desktop mouse drag.
 ## Emits smooth normalized/proportional Vector2 in [-1, 1] x [-1, 1] with radial deadzone.
 
 signal move_changed(vec: Vector2)
@@ -41,11 +42,11 @@ func reset_stick() -> void:
 
 
 func _get_base_radius() -> float:
-	return maxf(24.0, minf(size.x, size.y) * 0.44)
+	return maxf(24.0, minf(size.x, size.y) * 0.45)
 
 
 func _get_max_travel() -> float:
-	return maxf(18.0, _get_base_radius() * 0.64)
+	return maxf(18.0, _get_base_radius() * 0.56)
 
 
 func _update_from_local_pos(local_pos: Vector2) -> void:
@@ -105,38 +106,50 @@ func _draw() -> void:
 	var base_r: float = _get_base_radius()
 	var engaged: bool = is_engaged()
 
-	# Outer brass socket bezel
-	draw_circle(center, base_r + 4.0, Color(0.72, 0.55, 0.27, 0.92 if engaged else 0.72))
-	draw_circle(center, base_r, Color(0.08, 0.055, 0.038, 0.86))
-	draw_arc(center, base_r - 3.0, 0.0, TAU, 48, Color(0.84, 0.65, 0.30, 0.55), 2.0, true)
+	# Soft drop shadow under brass D-pad plate
+	draw_circle(center + Vector2(0.0, 4.0), base_r * 0.94, Color(0.02, 0.01, 0.005, 0.62))
 
-	# Inner guide ring
-	draw_arc(center, base_r * 0.52, 0.0, TAU, 36, Color(0.55, 0.43, 0.25, 0.32), 1.5, true)
+	# Outer recessed dark bronze ring
+	draw_circle(center, base_r * 0.92, Color("#2a1d11"))
+	draw_arc(center, base_r * 0.92, 0.0, TAU, 48, Color("#c89d4c") if engaged else Color("#9a7636"), 2.5, true)
+	draw_circle(center, base_r * 0.84, Color(0.11, 0.08, 0.05, 0.94))
 
-	# 4-way directional ticks
-	var tick_r: float = base_r * 0.78
+	# 4 Ornate Brass Directional Petals (Up, Down, Left, Right)
 	var dirs: Array[Vector2] = [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
 	for d in dirs:
-		var tip: Vector2 = center + d * (tick_r + 5.0)
 		var perp: Vector2 = Vector2(-d.y, d.x)
-		var base_c: Vector2 = center + d * (tick_r - 2.0)
 		var align_dot: float = _move_vec.dot(d)
-		var tick_col: Color = Color(0.99, 0.84, 0.32, 0.95) if align_dot > 0.35 else Color(0.80, 0.68, 0.44, 0.45)
-		draw_colored_polygon(PackedVector2Array([tip, base_c + perp * 4.5, base_c - perp * 4.5]), tick_col)
+		var lit: bool = align_dot > 0.30
+		var p_fill: Color = Color("#d9a94e") if lit else Color("#8f6c35")
+		var p_rim: Color = Color("#fef08a") if lit else Color("#d4a84f")
+		var p_inner: Vector2 = center + d * (base_r * 0.34)
+		var p_mid: Vector2 = center + d * (base_r * 0.84)
+		var p_tip: Vector2 = center + d * (base_r * 1.04)
+		var w_in: float = base_r * 0.22
+		var w_out: float = base_r * 0.30
+		var poly := PackedVector2Array([
+			p_inner - perp * w_in,
+			p_mid - perp * w_out,
+			p_tip,
+			p_mid + perp * w_out,
+			p_inner + perp * w_in,
+		])
+		draw_colored_polygon(poly, p_fill)
+		draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[0]]), p_rim, 2.0, true)
 
-	# Center pivot socket
-	draw_circle(center, base_r * 0.16, Color(0.18, 0.13, 0.09, 0.95))
+		# Engraved directional chevron inside each petal
+		var a_tip: Vector2 = center + d * (base_r * 0.84)
+		var a_base: Vector2 = center + d * (base_r * 0.62)
+		var a_col: Color = Color("#3b2308") if lit else Color("#2a190a")
+		draw_colored_polygon(PackedVector2Array([a_tip, a_base + perp * (base_r * 0.13), a_base - perp * (base_r * 0.13)]), a_col)
 
-	# Brass shaft connecting pivot to ball-top knob
-	var knob_pos: Vector2 = center + _knob_offset
-	if _knob_offset.length() > 2.0:
-		draw_line(center, knob_pos, Color(0.76, 0.60, 0.34, 0.92), 7.0, true)
-		draw_line(center, knob_pos, Color(0.96, 0.84, 0.56, 0.85), 3.0, true)
+	# Center brass socket & movable domed thumb-disc
+	draw_circle(center, base_r * 0.36, Color("#1f150c"))
+	draw_arc(center, base_r * 0.36, 0.0, TAU, 32, Color("#b88e44"), 2.0, true)
 
-	# Arcade ball-top knob (crimson-gold)
-	var knob_r: float = maxf(16.0, base_r * 0.36)
-	draw_circle(knob_pos + Vector2(0.0, 3.0), knob_r, Color(0.03, 0.02, 0.01, 0.55))
-	draw_circle(knob_pos, knob_r, Color("#b91c1c") if engaged else Color("#991b1b"))
-	draw_arc(knob_pos, knob_r, 0.0, TAU, 32, Color("#fde047") if engaged else Color("#d4a44a"), 2.5, true)
-	# Specular highlight on ball-top
-	draw_circle(knob_pos + Vector2(-knob_r * 0.28, -knob_r * 0.28), knob_r * 0.28, Color(1.0, 0.88, 0.72, 0.48))
+	var knob_pos: Vector2 = center + _knob_offset * 0.62
+	var knob_r: float = maxf(14.0, base_r * 0.30)
+	draw_circle(knob_pos + Vector2(0.0, 2.5), knob_r, Color(0.02, 0.01, 0.0, 0.55))
+	draw_circle(knob_pos, knob_r, Color("#b68b42") if engaged else Color("#8a662e"))
+	draw_arc(knob_pos, knob_r, 0.0, TAU, 32, Color("#fde047") if engaged else Color("#d4a84f"), 2.2, true)
+	draw_circle(knob_pos + Vector2(-knob_r * 0.26, -knob_r * 0.26), knob_r * 0.28, Color(1.0, 0.94, 0.78, 0.45))

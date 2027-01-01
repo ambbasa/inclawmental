@@ -26,8 +26,12 @@ var _evo_reveal_duration: float = 1.65
 var _evo_reveal_focus := Vector3(0.0, 1.65, 0.0)
 var _last_hovered_trophy: String = ""
 
+const PORTRAIT_REF_SIZE := Vector2i(430, 932)
+const LANDSCAPE_REF_SIZE := Vector2i(1280, 720)
+
 
 func _ready() -> void:
+	_update_content_scale()
 	_build_viewport_and_world()
 	_build_camera()
 	_build_stages()
@@ -55,7 +59,20 @@ func toggle_side_view() -> void:
 	EventBus.toast_requested.emit("측면 조준 시점" if _side_view else "정면 아케이드 시점", Color("#fcd34d"))
 
 
+func _update_content_scale() -> void:
+	var win := get_window()
+	if win == null:
+		return
+	var win_sz: Vector2i = win.size
+	if win_sz.x <= 0 or win_sz.y <= 0:
+		return
+	var target: Vector2i = PORTRAIT_REF_SIZE if (win_sz.y > win_sz.x) else LANDSCAPE_REF_SIZE
+	if win.content_scale_size != target:
+		win.content_scale_size = target
+
+
 func _on_viewport_resized() -> void:
+	_update_content_scale()
 	ProfileManager.apply_to_subviewport(sub_vp, get_viewport())
 	_update_responsive_camera()
 
@@ -63,19 +80,22 @@ func _on_viewport_resized() -> void:
 func _update_responsive_camera() -> void:
 	if camera == null:
 		return
-	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
-	var is_portrait: bool = vp_sz.y > vp_sz.x and vp_sz.x > 0.0
+	var win := get_window()
+	var phys_sz := Vector2(win.size) if (win != null and win.size.x > 0 and win.size.y > 0) else get_viewport().get_visible_rect().size
+	var is_portrait: bool = phys_sz.y > phys_sz.x and phys_sz.x > 0.0
+	if trophy_shelf != null:
+		trophy_shelf.visible = not is_portrait
 	if _side_view:
 		camera.keep_aspect = Camera3D.KEEP_WIDTH if is_portrait else Camera3D.KEEP_HEIGHT
-		_base_fov = 52.0 if is_portrait else 48.0
-		_base_cam_pos = Vector3(3.45, 1.24, 0.08)
-		_cam_target = Vector3(0.0, 0.82, 0.08)
+		_base_fov = 46.0 if is_portrait else 48.0
+		_base_cam_pos = Vector3(3.15, 1.32, 0.08) if is_portrait else Vector3(3.45, 1.24, 0.08)
+		_cam_target = Vector3(0.0, 0.90, 0.08) if is_portrait else Vector3(0.0, 0.82, 0.08)
 	elif is_portrait:
-		# Portrait mobile: KEEP_WIDTH frames full 2.45m cabinet (left chute + center claw + front console) edge-to-edge
+		# Portrait mobile: full-bleed cabinet interior framing (fills width edge-to-edge, zero top/bottom black void)
 		camera.keep_aspect = Camera3D.KEEP_WIDTH
-		_base_fov = 52.0
-		_base_cam_pos = Vector3(0.0, 1.18, 5.45)
-		_cam_target = Vector3(0.0, 0.84, 0.0)
+		_base_fov = 40.0
+		_base_cam_pos = Vector3(0.0, 1.48, 4.35)
+		_cam_target = Vector3(0.0, 1.18, 0.0)
 	else:
 		# Landscape desktop/tablet: Clawmancer exact framing + Trophy Shelf on right
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
