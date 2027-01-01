@@ -790,5 +790,19 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	assert_true(bought_all >= 3, "buy_all_affordable_upgrades buys multiple affordable upgrades")
 	assert_eq(_inc.get_affordable_upgrade_count(), 0, "no affordable upgrades remain after buy_all_affordable_upgrades")
 
+	# AutoClawController Smart Vault & Undiscovered Dex Prioritization
+	_inc.reset_fresh()
+	_inc.upgrade_levels["motor_torque"] = 4
+	var ac_scr: Script = load("res://scripts/stages/AutoClawController.gd")
+	var ac: Node = ac_scr.new()
+	var cap_kg_ac: float = _inc.get_lift_capacity_kg()
+	var s_norm: float = ac.score_capsule_entry({"prize_id": "brass_gear", "shell_key": "capsule_standard", "mass": 0.45, "is_vault": false}, cap_kg_ac)
+	var s_vault: float = ac.score_capsule_entry({"prize_id": "brass_gear", "shell_key": "capsule_standard", "mass": 1.6, "is_vault": true}, cap_kg_ac)
+	assert_true(s_vault > s_norm * 2.5, "AutoClawController prioritizes liftable Golden Vault over normal capsule")
+	_inc.trophy_collection["brass_gear"] = {"count": 1, "best_variant": "normal", "discovered_shift": 1}
+	var s_seen: float = ac.score_capsule_entry({"prize_id": "brass_gear", "shell_key": "capsule_standard", "mass": 0.45, "is_vault": false}, cap_kg_ac)
+	assert_true(s_norm > s_seen * 1.3, "AutoClawController prefers undiscovered trophy over already-collected one")
+	ac.free()
+
 	_save.clear_save()
 	return true

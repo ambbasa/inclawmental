@@ -84,6 +84,10 @@ var _reset_confirm_armed: bool = false
 var _avalanche_panel: PanelContainer
 var _avalanche_lbl: Label
 var _avalanche_bar: ProgressBar
+var _brake_gauge_panel: PanelContainer
+var _brake_gauge_lbl: Label
+var _brake_gauge_bar: ProgressBar
+var _brake_gauge_fill_sb: StyleBoxFlat
 var _fever_lbl: Label
 var _fever_bar: ProgressBar
 var _fever_fill_sb: StyleBoxFlat
@@ -198,6 +202,7 @@ func _process(delta: float) -> void:
 
 	_step_milestone_toast(real_dt)
 	_update_drop_button_state()
+	_update_brake_timing_gauge()
 	_update_onboarding_hint()
 
 	# Update Overdrive Fever Gauge Bar
@@ -521,6 +526,49 @@ func _build_avalanche_meter() -> void:
 	v.add_child(_avalanche_bar)
 
 
+	# Live Brake Timing Gauge (appears ONLY during DESCEND over a target)
+	_brake_gauge_panel = PanelContainer.new()
+	_brake_gauge_panel.name = "BrakeTimingGauge"
+	_brake_gauge_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_brake_gauge_panel.offset_left = -165.0
+	_brake_gauge_panel.offset_right = 165.0
+	_brake_gauge_panel.offset_top = -194.0
+	_brake_gauge_panel.offset_bottom = -138.0
+	_brake_gauge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brake_gauge_panel.visible = false
+	_brake_gauge_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.05, 0.04, 0.92), Color("#38bdf8"), 10))
+	add_child(_brake_gauge_panel)
+
+	var bg_v := VBoxContainer.new()
+	bg_v.add_theme_constant_override("separation", 4)
+	bg_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brake_gauge_panel.add_child(bg_v)
+
+	_brake_gauge_lbl = Label.new()
+	_brake_gauge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_brake_gauge_lbl.text = "▼ 하강 중 — 타이밍 맞춰 브레이크!"
+	_brake_gauge_lbl.add_theme_font_size_override("font_size", 14)
+	_brake_gauge_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
+	_brake_gauge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg_v.add_child(_brake_gauge_lbl)
+
+	_brake_gauge_bar = ProgressBar.new()
+	_brake_gauge_bar.min_value = 0.0
+	_brake_gauge_bar.max_value = 100.0
+	_brake_gauge_bar.show_percentage = false
+	_brake_gauge_bar.custom_minimum_size = Vector2(0, 14)
+	_brake_gauge_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg_track := StyleBoxFlat.new()
+	bg_track.bg_color = Color(0.14, 0.11, 0.09, 0.95)
+	bg_track.set_corner_radius_all(6)
+	_brake_gauge_fill_sb = StyleBoxFlat.new()
+	_brake_gauge_fill_sb.bg_color = Color("#f59e0b")
+	_brake_gauge_fill_sb.set_corner_radius_all(6)
+	_brake_gauge_bar.add_theme_stylebox_override("background", bg_track)
+	_brake_gauge_bar.add_theme_stylebox_override("fill", _brake_gauge_fill_sb)
+	bg_v.add_child(_brake_gauge_bar)
+
+
 func _build_popup_layer() -> void:
 	_popup_layer = Control.new()
 	_popup_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -695,6 +743,34 @@ func _input(event: InputEvent) -> void:
 				_dpad_flags["up"] = false; _dpad_flags["down"] = false
 				_dpad_flags["left"] = false; _dpad_flags["right"] = false
 				_sync_dpad_vector()
+
+
+func _update_brake_timing_gauge() -> void:
+	if _brake_gauge_panel == null or _claw_stage == null:
+		return
+	var st: int = int(_claw_stage.get("state"))
+	if st != 1 or IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open:
+		_brake_gauge_panel.visible = false
+		return
+	var ts: Dictionary = _claw_stage.get_clamp_timing_state()
+	if not bool(ts.get("valid", false)):
+		_brake_gauge_panel.visible = false
+		return
+	_brake_gauge_panel.visible = true
+	var prog: float = clampf(float(ts.get("progress", 0.0)) * 100.0, 0.0, 100.0)
+	_brake_gauge_bar.value = prog
+	if bool(ts.get("in_perfect", false)):
+		_brake_gauge_lbl.text = "★ PERFECT! 지금 브레이크!"
+		_brake_gauge_lbl.add_theme_color_override("font_color", Color("#fef08a"))
+		_brake_gauge_fill_sb.bg_color = Color("#fde047")
+	elif bool(ts.get("in_good", false)):
+		_brake_gauge_lbl.text = "◆ GOOD 구간 — 곧 PERFECT!"
+		_brake_gauge_lbl.add_theme_color_override("font_color", Color("#67e8f9"))
+		_brake_gauge_fill_sb.bg_color = Color("#38bdf8")
+	else:
+		_brake_gauge_lbl.text = "▼ 하강 중 — 타이밍 맞춰 브레이크!"
+		_brake_gauge_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
+		_brake_gauge_fill_sb.bg_color = Color("#f59e0b")
 
 
 func _update_drop_button_state() -> void:
