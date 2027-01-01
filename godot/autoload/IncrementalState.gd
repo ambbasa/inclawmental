@@ -452,8 +452,20 @@ func check_and_unlock_evolutions() -> Array[String]:
 		if lv_a >= int(edef["req_a_lv"]) and lv_b >= int(edef["req_b_lv"]):
 			unlocked_evolutions.append(eid)
 			newly_unlocked.append(eid)
-			AudioManager.play_sfx("evolve_ascend", 1.0, -1.0)
-			EventBus.camera_zoom_punch_requested.emit(-2.5, 0.25)
+			FeedbackBus.trigger("large", Vector3.ZERO, {
+				"sfx": "evolve_ascend",
+				"pitch": 1.0,
+				"vol_db": -1.0,
+				"trauma_scale": 0.65,
+				"hit_stop": 0.16,
+				"slow_scale": 0.15,
+				"flash": true,
+				"flash_color": Color(String(edef["color"])),
+				"ult_dim": 0.42,
+				"speedlines": 0.68,
+				"zoom_punch": 0.042,
+			})
+			EventBus.evolution_unlocked.emit(eid, edef)
 			EventBus.toast_requested.emit("★ 크레인 진화 해금! [%s] — %s" % [String(edef["name"]), String(edef["desc"])], Color(String(edef["color"])))
 	return newly_unlocked
 

@@ -666,6 +666,9 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	assert_true(rig_src.contains("_midas_gold_mat") and rig_src.contains("prong_arm_meshes"), "ClawPhysicsRig swaps prong arms to Midas 24K gold")
 	var hud_src: String = FileAccess.get_file_as_string("res://scripts/ui/IncrementalHUD.gd")
 	assert_true(hud_src.contains("_lbl_evolutions") and hud_src.contains("★ 진화:"), "IncrementalHUD renders live evolution badge strip")
+	assert_true(hud_src.contains("EvolutionRevealBanner") and hud_src.contains("close_upgrade_modal_for_reveal"), "IncrementalHUD includes cinematic evolution reveal banner")
+	var main_src: String = FileAccess.get_file_as_string("res://scripts/Main.gd")
+	assert_true(main_src.contains("_start_evolution_reveal") and main_src.contains("_evo_reveal_timer"), "Main camera supports evolution reveal zoom-in")
 
 	# Pillar 2: Heavy Jackpot Vault Ability Gating (#07 / #04)
 	_inc.reset_fresh()

@@ -38,6 +38,12 @@ var _dpad_flags := {"up": false, "down": false, "left": false, "right": false}
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_timer: float = 0.0
+var _evo_banner_panel: PanelContainer
+var _evo_banner_kicker: Label
+var _evo_banner_title: Label
+var _evo_banner_desc: Label
+var _evo_banner_timer: float = 0.0
+var _evo_banner_duration: float = 2.75
 
 # Phase 3: Live Avalanche Combo Meter & Floating Popups
 var _avalanche_panel: PanelContainer
@@ -123,6 +129,7 @@ func _ready() -> void:
 	)
 	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
+	EventBus.evolution_unlocked.connect(_show_evolution_banner)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
 	EventBus.offline_earnings_ready.connect(_show_offline_modal)
 	_apply_responsive_layout()
@@ -132,10 +139,22 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var real_dt: float = minf(delta / maxf(Engine.time_scale, 0.0001), 0.05)
 	if _toast_timer > 0.0:
-		_toast_timer -= delta
+		_toast_timer -= real_dt
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
+	if _evo_banner_timer > 0.0 and _evo_banner_panel != null:
+		_evo_banner_timer = maxf(0.0, _evo_banner_timer - real_dt)
+		var elapsed: float = _evo_banner_duration - _evo_banner_timer
+		var alpha: float = 1.0
+		if elapsed < 0.18:
+			alpha = clampf(elapsed / 0.18, 0.0, 1.0)
+		elif _evo_banner_timer < 0.45:
+			alpha = clampf(_evo_banner_timer / 0.45, 0.0, 1.0)
+		_evo_banner_panel.modulate.a = alpha
+		if _evo_banner_timer <= 0.0:
+			_evo_banner_panel.visible = false
 
 	# Update Overdrive Fever Gauge Bar
 	if _fever_bar != null and _fever_lbl != null:
@@ -664,6 +683,45 @@ func _build_toast() -> void:
 	_toast_label.add_theme_font_size_override("font_size", 17)
 	_toast_panel.add_child(_toast_label)
 
+	# Cinematic Evolution Reveal Banner (non-blocking)
+	_evo_banner_panel = PanelContainer.new()
+	_evo_banner_panel.name = "EvolutionRevealBanner"
+	_evo_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_evo_banner_panel.offset_top = 152.0
+	_evo_banner_panel.offset_left = -290.0
+	_evo_banner_panel.offset_right = 290.0
+	_evo_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_evo_banner_panel.visible = false
+	_evo_banner_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.05, 0.04, 0.94), Color("#fde047"), 12))
+	add_child(_evo_banner_panel)
+
+	var eb_vb := VBoxContainer.new()
+	eb_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eb_vb.add_theme_constant_override("separation", 4)
+	_evo_banner_panel.add_child(eb_vb)
+
+	_evo_banner_kicker = Label.new()
+	_evo_banner_kicker.text = "★ CLAW EVOLUTION UNLOCKED ★"
+	_evo_banner_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_evo_banner_kicker.add_theme_font_size_override("font_size", 12)
+	_evo_banner_kicker.add_theme_color_override("font_color", Color("#fcd34d"))
+	_evo_banner_kicker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eb_vb.add_child(_evo_banner_kicker)
+
+	_evo_banner_title = Label.new()
+	_evo_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_evo_banner_title.add_theme_font_size_override("font_size", 24)
+	_evo_banner_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eb_vb.add_child(_evo_banner_title)
+
+	_evo_banner_desc = Label.new()
+	_evo_banner_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_evo_banner_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_evo_banner_desc.add_theme_font_size_override("font_size", 13)
+	_evo_banner_desc.add_theme_color_override("font_color", Color("#f8fafc"))
+	_evo_banner_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eb_vb.add_child(_evo_banner_desc)
+
 
 func _build_upgrade_modal() -> void:
 	_upgrade_modal = PanelContainer.new()
@@ -953,6 +1011,25 @@ func _apply_responsive_layout() -> void:
 	_toast_panel.offset_left = -toast_w * 0.5
 	_toast_panel.offset_right = toast_w * 0.5
 	_toast_panel.offset_top = 112.0 if is_portrait else 102.0
+
+
+func close_upgrade_modal_for_reveal() -> void:
+	if _upgrade_modal != null and _upgrade_modal.visible:
+		_upgrade_modal.visible = false
+	IncrementalState.is_upgrade_modal_open = false
+
+
+func _show_evolution_banner(_evo_id: String, evo_def: Dictionary) -> void:
+	if _evo_banner_panel == null:
+		return
+	var col := Color(String(evo_def.get("color", "#fde047")))
+	_evo_banner_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.05, 0.04, 0.94), col, 12))
+	_evo_banner_title.text = "[%s]" % String(evo_def.get("name", "집게 진화"))
+	_evo_banner_title.add_theme_color_override("font_color", col)
+	_evo_banner_desc.text = String(evo_def.get("desc", ""))
+	_evo_banner_panel.modulate.a = 0.0
+	_evo_banner_panel.visible = true
+	_evo_banner_timer = _evo_banner_duration
 
 
 func toggle_upgrade_modal() -> void:

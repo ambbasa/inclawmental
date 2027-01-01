@@ -21,6 +21,9 @@ var _cam_target := Vector3(0.45, 0.96, 0.0)
 var _cam_trauma: float = 0.0
 var _base_fov: float = 50.0
 var _fov_punch: float = 0.0
+var _evo_reveal_timer: float = 0.0
+var _evo_reveal_duration: float = 1.65
+var _evo_reveal_focus := Vector3(0.0, 1.65, 0.0)
 
 
 func _ready() -> void:
@@ -41,6 +44,7 @@ func _ready() -> void:
 	EventBus.camera_zoom_punch_requested.connect(func(delta_fov: float, _dur: float):
 		_fov_punch = delta_fov
 	)
+	EventBus.evolution_unlocked.connect(_start_evolution_reveal)
 	AudioManager.play_bgm("bgm_workshop")
 
 
@@ -82,26 +86,56 @@ func _update_responsive_camera() -> void:
 	camera.look_at(_cam_target, Vector3.UP)
 
 
+func _start_evolution_reveal(_evo_id: String, _evo_def: Dictionary) -> void:
+	if hud != null:
+		hud.close_upgrade_modal_for_reveal()
+	if claw_stage != null and is_instance_valid(claw_stage.claw_hub):
+		_evo_reveal_focus = claw_stage.claw_hub.global_position
+	else:
+		_evo_reveal_focus = Vector3(0.0, 1.65, 0.0)
+	_evo_reveal_timer = _evo_reveal_duration
+
+
 func _process(delta: float) -> void:
 	if camera == null:
 		return
+	var real_dt: float = minf(delta / maxf(Engine.time_scale, 0.0001), 0.05)
+	var cam_base := _base_cam_pos
+	var cam_look := _cam_target
+	var cam_fov := _base_fov
+
+	if _evo_reveal_timer > 0.0:
+		_evo_reveal_timer = maxf(0.0, _evo_reveal_timer - real_dt)
+		if claw_stage != null and is_instance_valid(claw_stage.claw_hub):
+			_evo_reveal_focus = _evo_reveal_focus.lerp(claw_stage.claw_hub.global_position, clampf(real_dt * 12.0, 0.0, 1.0))
+		var elapsed: float = _evo_reveal_duration - _evo_reveal_timer
+		var w: float = 1.0
+		if elapsed < 0.25:
+			w = smoothstep(0.0, 0.25, elapsed)
+		elif _evo_reveal_timer < 0.55:
+			w = smoothstep(0.0, 0.55, _evo_reveal_timer)
+		var zoom_pos := _evo_reveal_focus + Vector3(0.0, -0.08, 2.05)
+		cam_base = _base_cam_pos.lerp(zoom_pos, w)
+		cam_look = _cam_target.lerp(_evo_reveal_focus, w)
+		cam_fov = lerpf(_base_fov, _base_fov - 12.0, w)
+
 	if _cam_trauma > 0.0:
-		_cam_trauma = maxf(0.0, _cam_trauma - delta * 2.4)
+		_cam_trauma = maxf(0.0, _cam_trauma - real_dt * 2.4)
 		var mag: float = _cam_trauma * _cam_trauma * 0.09
-		camera.position = _base_cam_pos + Vector3(
+		camera.position = cam_base + Vector3(
 			randf_range(-mag, mag),
 			randf_range(-mag, mag),
 			0.0
 		)
 	else:
-		camera.position = _base_cam_pos
-	camera.look_at(_cam_target, Vector3.UP)
+		camera.position = cam_base
+	camera.look_at(cam_look, Vector3.UP)
 
 	if absf(_fov_punch) > 0.05:
-		_fov_punch = lerpf(_fov_punch, 0.0, clampf(delta * 10.0, 0.0, 1.0))
-		camera.fov = _base_fov + _fov_punch
+		_fov_punch = lerpf(_fov_punch, 0.0, clampf(real_dt * 10.0, 0.0, 1.0))
+		camera.fov = cam_fov + _fov_punch
 	else:
-		camera.fov = _base_fov
+		camera.fov = cam_fov
 
 
 func _unhandled_input(event: InputEvent) -> void:
