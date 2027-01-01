@@ -598,7 +598,7 @@ func _on_prize_captured(res: Dictionary) -> void:
 		col = Color("#fbbf24")
 		fsz = 25
 	if bool(res.get("perfect_bonus", false)):
-		txt = "★ PERFECT x2! " + txt
+		txt = "★ PERFECT x%.2f! " % IncrementalState.get_perfect_coin_mult() + txt
 		col = Color("#fde047")
 		fsz = maxi(fsz, 25)
 	if av_c >= 2:
@@ -1697,7 +1697,7 @@ func _update_onboarding_hint() -> void:
 	_onboarding_panel.visible = true
 	var is_desc: bool = (_claw_stage != null and _claw_stage.state == ClawStage.ClawState.DESCEND)
 	if is_desc:
-		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 [SPACE] 한 번 더 → PERFECT 2배 악력 + 코인 x%.2f!" % IncrementalState.get_perfect_coin_mult()
+		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 [SPACE] 한 번 더 → PERFECT 악력 x1.65 + 코인 x%.2f!" % IncrementalState.get_perfect_coin_mult()
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#fde047"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.16, 0.11, 0.04, 0.94), Color("#fde047"), 10))
 	elif drops_done == 0:

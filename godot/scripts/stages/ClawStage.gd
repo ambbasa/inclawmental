@@ -506,7 +506,7 @@ func _enter_close_state(manual_brake: bool) -> void:
 			pitch = 1.36
 			trauma_sc = 1.85
 			IncrementalState.register_clamp_timing("perfect")
-			EventBus.toast_requested.emit("★ PERFECT SNAP! (2배 악력 · 코인 x%.2f · 피버 +35%%)" % IncrementalState.get_perfect_coin_mult(), Color("#fde047"))
+			EventBus.toast_requested.emit("★ PERFECT SNAP! (악력 x1.65 · 코인 x%.2f · 피버 +35%%)" % IncrementalState.get_perfect_coin_mult(), Color("#fde047"))
 		elif bool(ts.get("in_good", false)):
 			_clamp_timing_grade = "good"
 			pitch = 1.22
