@@ -113,7 +113,27 @@ static func build_prize_mesh(prize_id: String, variant: String = "normal") -> No
 		_:
 			_add_sphere(root, 0.28, Vector3.ZERO, main_mat)
 
+	if variant == "gold":
+		_add_gold_star_crest(root, glow_mat)
+	elif variant == "holo":
+		_add_holo_prism_frame(root, glow_mat)
 	return root
+
+
+static func _add_gold_star_crest(parent: Node3D, mat: Material) -> void:
+	var y_pos := Vector3(0.0, 0.34, 0.0)
+	_add_box(parent, Vector3(0.22, 0.045, 0.045), y_pos, Vector3(0, 0, 0), mat)
+	_add_box(parent, Vector3(0.045, 0.22, 0.045), y_pos, Vector3(0, 0, 0), mat)
+	_add_box(parent, Vector3(0.15, 0.04, 0.04), y_pos, Vector3(0, 0, 45), mat)
+	_add_box(parent, Vector3(0.15, 0.04, 0.04), y_pos, Vector3(0, 0, -45), mat)
+
+
+static func _add_holo_prism_frame(parent: Node3D, mat: Material) -> void:
+	_add_torus(parent, 0.36, 0.39, Vector3(0.0, 0.0, 0.0), Vector3(68, 0, 22), mat)
+	_add_torus(parent, 0.36, 0.39, Vector3(0.0, 0.0, 0.0), Vector3(-68, 0, -22), mat)
+	for ang in [0.0, 90.0, 180.0, 270.0]:
+		var rad := deg_to_rad(ang)
+		_add_box(parent, Vector3(0.075, 0.075, 0.075), Vector3(cos(rad) * 0.38, 0.02, sin(rad) * 0.38), Vector3(45, ang, 45), mat)
 
 
 static func _make_mat(col: Color, rough: float, metal: float, variant: String) -> StandardMaterial3D:

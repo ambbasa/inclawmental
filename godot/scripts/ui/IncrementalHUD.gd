@@ -2114,6 +2114,17 @@ func _build_collection_panel_contents() -> void:
 	pity_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pv.add_child(pity_lbl)
 
+	var bonus_p: float = IncrementalState.get_rare_variant_bonus()
+	var holo_p: float = (0.02 + bonus_p * 0.35) * 100.0
+	var gold_p: float = ((0.10 + bonus_p) - (0.02 + bonus_p * 0.35)) * 100.0
+	var norm_p: float = maxf(0.0, 100.0 - holo_p - gold_p)
+	var prob_lbl := Label.new()
+	prob_lbl.text = "변형 출현 확률: [N] 일반 %.1f%%  |  [★] 골드(×3 · 별 문양) %.1f%%  |  [◈] 홀로(×6 · 이중 테두리) %.1f%%  (천장 15회: 골드 75%% / 홀로 25%%)" % [norm_p, gold_p, holo_p]
+	prob_lbl.add_theme_font_size_override("font_size", 13)
+	prob_lbl.add_theme_color_override("font_color", Color("#e0f2fe"))
+	prob_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pv.add_child(prob_lbl)
+
 	var buff_summary := Label.new()
 	buff_summary.text = "활성 패시브: 인양력 %.2fkg | 자력 x%.2f | 마찰 x%.2f | 눈사태 %.1fs" % [
 		IncrementalState.get_lift_capacity_kg(),
@@ -2227,7 +2238,7 @@ func _build_collection_panel_contents() -> void:
 			if discovered:
 				var entry: Dictionary = IncrementalState.trophy_collection[pid]
 				var best_v: String = String(entry.get("best_variant", "normal"))
-				var v_kor: String = "◈ 홀로" if best_v == "holo" else ("★ 골드" if best_v == "gold" else "[N] 일반")
+				var v_kor: String = "◈◈ 홀로(×6)" if best_v == "holo" else ("★★ 골드(×3)" if best_v == "gold" else "[N] 일반(×1)")
 				var mult: float = float(PrizeCatalog.VARIANT_MULTS.get(best_v, 1.0))
 				var cps_val: float = float(pdef["base_cps"]) * mult
 				row_lbl.text = "  └─ %s [%s · %d회] | +%.1f/s | %s" % [
@@ -2244,6 +2255,16 @@ func _build_collection_panel_contents() -> void:
 			row_lbl.add_theme_font_size_override("font_size", 13)
 			row_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			if discovered:
+				var entry_v: String = String(IncrementalState.trophy_collection[pid].get("best_variant", "normal"))
+				var row_card := PanelContainer.new()
+				var sb_r := StyleBoxFlat.new()
+				sb_r.bg_color = Color(0.14, 0.09, 0.22, 0.85) if entry_v == "holo" else (Color(0.18, 0.13, 0.05, 0.85) if entry_v == "gold" else Color(0.08, 0.07, 0.06, 0.55))
+				sb_r.border_color = Color("#c084fc") if entry_v == "holo" else (Color("#fde047") if entry_v == "gold" else Color("#57534e"))
+				var bw: int = 3 if entry_v == "holo" else (2 if entry_v == "gold" else 1)
+				sb_r.set_border_width_all(bw)
+				sb_r.set_corner_radius_all(8 if entry_v == "holo" else (4 if entry_v == "gold" else 2))
+				sb_r.content_margin_left = 8; sb_r.content_margin_right = 8; sb_r.content_margin_top = 4; sb_r.content_margin_bottom = 4
+				row_card.add_theme_stylebox_override("panel", sb_r)
 				var hb_p := HBoxContainer.new()
 				hb_p.add_theme_constant_override("separation", 6)
 				row_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2255,7 +2276,8 @@ func _build_collection_panel_contents() -> void:
 				var cap_pid: String = pid
 				btn_info.pressed.connect(func(): EventBus.trophy_inspected.emit(cap_pid))
 				hb_p.add_child(btn_info)
-				sv.add_child(hb_p)
+				row_card.add_child(hb_p)
+				sv.add_child(row_card)
 			else:
 				sv.add_child(row_lbl)
 
