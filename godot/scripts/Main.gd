@@ -142,9 +142,13 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kev_esc: InputEventKey = event as InputEventKey
-		if kev_esc.keycode == KEY_ESCAPE and hud != null and hud.is_trophy_inspect_open():
-			hud.close_trophy_inspect()
-			return
+		if kev_esc.keycode == KEY_ESCAPE and hud != null:
+			if hud.is_settings_open():
+				hud.close_settings_modal()
+				return
+			if hud.is_trophy_inspect_open():
+				hud.close_trophy_inspect()
+				return
 	if IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open:
 		if _last_hovered_trophy != "":
 			_last_hovered_trophy = ""
@@ -191,6 +195,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			claw_stage.trigger_shake()
 		elif kev.keycode == KEY_V:
 			toggle_side_view()
+		elif kev.keycode == KEY_M:
+			var is_m: bool = AudioManager.toggle_mute()
+			EventBus.toast_requested.emit("사운드 음소거 ON [M]" if is_m else "사운드 음소거 OFF [M]", Color("#fcd34d"))
 		elif kev.keycode == KEY_U or kev.keycode == KEY_TAB:
 			hud.toggle_upgrade_modal()
 		elif kev.keycode == KEY_P:

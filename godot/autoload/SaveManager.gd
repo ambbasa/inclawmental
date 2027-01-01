@@ -32,6 +32,33 @@ func get_screen_shake_scale() -> float:
 func set_reduce_flashing(val: bool) -> void:
 	meta["reduce_flashing"] = val
 	EventBus.settings_changed.emit()
+	save_meta()
+
+
+func set_bgm_volume(val: float) -> void:
+	var v: float = clampf(val, 0.0, 1.0)
+	meta["bgm_volume_scale"] = v
+	meta["bgm_volume"] = v
+	if AudioManager != null:
+		AudioManager.apply_volume_settings()
+	EventBus.settings_changed.emit()
+	save_meta()
+
+
+func set_sfx_volume(val: float) -> void:
+	var v: float = clampf(val, 0.0, 1.0)
+	meta["sfx_volume_scale"] = v
+	meta["sfx_volume"] = v
+	if AudioManager != null:
+		AudioManager.apply_volume_settings()
+	EventBus.settings_changed.emit()
+	save_meta()
+
+
+func save_meta() -> bool:
+	if IncrementalState != null:
+		return save_game(IncrementalState.to_dict())
+	return save_game({})
 
 
 func save_game(state_dict: Dictionary) -> bool:

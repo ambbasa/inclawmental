@@ -54,6 +54,13 @@ var _trophy_tooltip_lbl: Label
 var _onboarding_panel: PanelContainer
 var _onboarding_lbl: Label
 var _onboarding_dismissed: bool = false
+var _settings_modal: PanelContainer
+var _btn_set_mute: Button
+var _lbl_set_bgm: Label
+var _lbl_set_sfx: Label
+var _btn_set_flash: Button
+var _btn_set_reset: Button
+var _reset_confirm_armed: bool = false
 
 # Phase 3: Live Avalanche Combo Meter & Floating Popups
 var _avalanche_panel: PanelContainer
@@ -397,6 +404,13 @@ func _build_top_bar() -> void:
 	btn_view.custom_minimum_size = Vector2(78, 34)
 	btn_view.pressed.connect(func(): side_view_requested.emit())
 	_top_row2.add_child(btn_view)
+
+	var btn_cfg := Button.new()
+	btn_cfg.text = "설정"
+	_style_arcade_btn(btn_cfg, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 13)
+	btn_cfg.custom_minimum_size = Vector2(54, 34)
+	btn_cfg.pressed.connect(toggle_settings_modal)
+	_top_row2.add_child(btn_cfg)
 
 	_btn_auto = Button.new()
 	_btn_auto.text = "오토 잠김"
@@ -842,6 +856,150 @@ func _build_toast() -> void:
 	)
 	ob_hb.add_child(ob_skip)
 
+	# Arcade Settings & Accessibility Modal
+	_settings_modal = PanelContainer.new()
+	_settings_modal.name = "SettingsModal"
+	_settings_modal.set_anchors_preset(Control.PRESET_CENTER)
+	_settings_modal.offset_left = -220.0
+	_settings_modal.offset_right = 220.0
+	_settings_modal.offset_top = -185.0
+	_settings_modal.offset_bottom = 185.0
+	_settings_modal.visible = false
+	_settings_modal.z_index = 28
+	_settings_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.97), Color("#c89d4c"), 14))
+	add_child(_settings_modal)
+
+	var svb := VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 10)
+	_settings_modal.add_child(svb)
+
+	var s_head := HBoxContainer.new()
+	svb.add_child(s_head)
+	var s_title := Label.new()
+	s_title.text = "★ 아케이드 설정 & 접근성"
+	s_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_title.add_theme_font_size_override("font_size", 16)
+	s_title.add_theme_color_override("font_color", Color("#fde047"))
+	s_head.add_child(s_title)
+	var s_close := Button.new()
+	s_close.text = "닫기 [ESC]"
+	_style_arcade_btn(s_close, Color("#292524"), Color("#b88e44"), Color("#fef3c7"), 12)
+	s_close.custom_minimum_size = Vector2(82, 30)
+	s_close.pressed.connect(close_settings_modal)
+	s_head.add_child(s_close)
+
+	# Mute row
+	var r_mute := HBoxContainer.new()
+	svb.add_child(r_mute)
+	var l_mute := Label.new()
+	l_mute.text = "전체 사운드 [M]"
+	l_mute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_mute.add_theme_font_size_override("font_size", 14)
+	l_mute.add_theme_color_override("font_color", Color("#fef3c7"))
+	r_mute.add_child(l_mute)
+	_btn_set_mute = Button.new()
+	_btn_set_mute.custom_minimum_size = Vector2(116, 32)
+	_btn_set_mute.pressed.connect(func():
+		AudioManager.toggle_mute()
+		_refresh_settings_modal()
+	)
+	r_mute.add_child(_btn_set_mute)
+
+	# BGM Volume row
+	var r_bgm := HBoxContainer.new()
+	r_bgm.add_theme_constant_override("separation", 6)
+	svb.add_child(r_bgm)
+	var l_bgm_k := Label.new()
+	l_bgm_k.text = "배경음악 (BGM)"
+	l_bgm_k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_bgm_k.add_theme_font_size_override("font_size", 14)
+	l_bgm_k.add_theme_color_override("font_color", Color("#fef3c7"))
+	r_bgm.add_child(l_bgm_k)
+	var b_bgm_m := Button.new()
+	b_bgm_m.text = "-"
+	_style_arcade_btn(b_bgm_m, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
+	b_bgm_m.custom_minimum_size = Vector2(34, 30)
+	b_bgm_m.pressed.connect(func():
+		SaveManager.set_bgm_volume(AudioManager.bgm_volume_scale - 0.1)
+		_refresh_settings_modal()
+	)
+	r_bgm.add_child(b_bgm_m)
+	_lbl_set_bgm = Label.new()
+	_lbl_set_bgm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_set_bgm.custom_minimum_size = Vector2(52, 0)
+	_lbl_set_bgm.add_theme_font_size_override("font_size", 14)
+	_lbl_set_bgm.add_theme_color_override("font_color", Color("#fde047"))
+	r_bgm.add_child(_lbl_set_bgm)
+	var b_bgm_p := Button.new()
+	b_bgm_p.text = "+"
+	_style_arcade_btn(b_bgm_p, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
+	b_bgm_p.custom_minimum_size = Vector2(34, 30)
+	b_bgm_p.pressed.connect(func():
+		SaveManager.set_bgm_volume(AudioManager.bgm_volume_scale + 0.1)
+		_refresh_settings_modal()
+	)
+	r_bgm.add_child(b_bgm_p)
+
+	# SFX Volume row
+	var r_sfx := HBoxContainer.new()
+	r_sfx.add_theme_constant_override("separation", 6)
+	svb.add_child(r_sfx)
+	var l_sfx_k := Label.new()
+	l_sfx_k.text = "효과음 (SFX)"
+	l_sfx_k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_sfx_k.add_theme_font_size_override("font_size", 14)
+	l_sfx_k.add_theme_color_override("font_color", Color("#fef3c7"))
+	r_sfx.add_child(l_sfx_k)
+	var b_sfx_m := Button.new()
+	b_sfx_m.text = "-"
+	_style_arcade_btn(b_sfx_m, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
+	b_sfx_m.custom_minimum_size = Vector2(34, 30)
+	b_sfx_m.pressed.connect(func():
+		SaveManager.set_sfx_volume(AudioManager.sfx_volume_scale - 0.1)
+		AudioManager.play_sfx("coin_clink", 1.0, -4.0)
+		_refresh_settings_modal()
+	)
+	r_sfx.add_child(b_sfx_m)
+	_lbl_set_sfx = Label.new()
+	_lbl_set_sfx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_set_sfx.custom_minimum_size = Vector2(52, 0)
+	_lbl_set_sfx.add_theme_font_size_override("font_size", 14)
+	_lbl_set_sfx.add_theme_color_override("font_color", Color("#fde047"))
+	r_sfx.add_child(_lbl_set_sfx)
+	var b_sfx_p := Button.new()
+	b_sfx_p.text = "+"
+	_style_arcade_btn(b_sfx_p, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
+	b_sfx_p.custom_minimum_size = Vector2(34, 30)
+	b_sfx_p.pressed.connect(func():
+		SaveManager.set_sfx_volume(AudioManager.sfx_volume_scale + 0.1)
+		AudioManager.play_sfx("coin_clink", 1.0, -4.0)
+		_refresh_settings_modal()
+	)
+	r_sfx.add_child(b_sfx_p)
+
+	# Reduce Flashing / Screen Shake Accessibility row
+	var r_fl := HBoxContainer.new()
+	svb.add_child(r_fl)
+	var l_fl := Label.new()
+	l_fl.text = "번쩍임·흔들림 완화"
+	l_fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_fl.add_theme_font_size_override("font_size", 14)
+	l_fl.add_theme_color_override("font_color", Color("#fef3c7"))
+	r_fl.add_child(l_fl)
+	_btn_set_flash = Button.new()
+	_btn_set_flash.custom_minimum_size = Vector2(116, 32)
+	_btn_set_flash.pressed.connect(func():
+		SaveManager.set_reduce_flashing(not SaveManager.get_reduce_flashing())
+		_refresh_settings_modal()
+	)
+	r_fl.add_child(_btn_set_flash)
+
+	# 2-Step Safe Save Reset button
+	_btn_set_reset = Button.new()
+	_btn_set_reset.custom_minimum_size = Vector2(0, 36)
+	_btn_set_reset.pressed.connect(_on_settings_reset_pressed)
+	svb.add_child(_btn_set_reset)
+
 
 func _build_upgrade_modal() -> void:
 	_upgrade_modal = PanelContainer.new()
@@ -1139,6 +1297,66 @@ func _apply_responsive_layout() -> void:
 		_onboarding_panel.offset_top = _onboarding_panel.offset_bottom - (56.0 if is_portrait else 44.0)
 
 
+func is_settings_open() -> bool:
+	return _settings_modal != null and _settings_modal.visible
+
+
+func toggle_settings_modal() -> void:
+	if _settings_modal == null:
+		return
+	if _settings_modal.visible:
+		close_settings_modal()
+	else:
+		_reset_confirm_armed = false
+		_refresh_settings_modal()
+		_settings_modal.visible = true
+
+
+func close_settings_modal() -> void:
+	_reset_confirm_armed = false
+	if _settings_modal != null:
+		_settings_modal.visible = false
+
+
+func _refresh_settings_modal() -> void:
+	if _btn_set_mute != null:
+		var m: bool = AudioManager.muted
+		_btn_set_mute.text = "음소거 중" if m else "사운드 ON"
+		_style_arcade_btn(_btn_set_mute, Color("#7f1d1d") if m else Color("#14532d"), Color("#f87171") if m else Color("#4ade80"), Color("#fef2f2") if m else Color("#dcfce7"), 13)
+	if _lbl_set_bgm != null:
+		_lbl_set_bgm.text = "%d%%" % int(roundf(AudioManager.bgm_volume_scale * 100.0))
+	if _lbl_set_sfx != null:
+		_lbl_set_sfx.text = "%d%%" % int(roundf(AudioManager.sfx_volume_scale * 100.0))
+	if _btn_set_flash != null:
+		var rf: bool = SaveManager.get_reduce_flashing()
+		_btn_set_flash.text = "완화 ON" if rf else "기본 (강함)"
+		_style_arcade_btn(_btn_set_flash, Color("#0c4a6e") if rf else Color("#241b14"), Color("#38bdf8") if rf else Color("#b88e44"), Color("#e0f2fe") if rf else Color("#fef3c7"), 13)
+	if _btn_set_reset != null:
+		if _reset_confirm_armed:
+			_btn_set_reset.text = "★ 정말 모든 세이브를 삭제할까요? [한 번 더 클릭]"
+			_style_arcade_btn(_btn_set_reset, Color("#991b1b"), Color("#fde047"), Color("#fef08a"), 13)
+		else:
+			_btn_set_reset.text = "세이브 초기화 (새 게임)"
+			_style_arcade_btn(_btn_set_reset, Color("#3f1212"), Color("#f87171"), Color("#fecaca"), 13)
+
+
+func _on_settings_reset_pressed() -> void:
+	if not _reset_confirm_armed:
+		_reset_confirm_armed = true
+		_refresh_settings_modal()
+		return
+	_reset_confirm_armed = false
+	SaveManager.clear_save()
+	IncrementalState.reset_fresh()
+	_onboarding_dismissed = false
+	EventBus.mods_changed.emit()
+	EventBus.cabinet_tier_changed.emit(1)
+	EventBus.resources_changed.emit()
+	EventBus.shift_state_changed.emit()
+	close_settings_modal()
+	_show_toast("세이브가 초기화되었습니다 — 새 게임 시작!", Color("#fde047"))
+
+
 func is_trophy_inspect_open() -> bool:
 	return _trophy_inspect_panel != null and _trophy_inspect_panel.visible
 
@@ -1149,7 +1367,7 @@ func _update_onboarding_hint() -> void:
 	if _onboarding_dismissed or IncrementalState.shift_number > 1 or IncrementalState.prestige_count > 0:
 		_onboarding_panel.visible = false
 		return
-	if IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open or is_trophy_inspect_open():
+	if IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open or is_trophy_inspect_open() or is_settings_open():
 		_onboarding_panel.visible = false
 		return
 	var drops_done: int = maxi(0, IncrementalState.get_max_energy() - IncrementalState.energy_left)
