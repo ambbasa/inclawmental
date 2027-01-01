@@ -1998,10 +1998,11 @@ func _build_prestige_panel_contents() -> void:
 	banner.add_child(bv)
 
 	var info_lbl := Label.new()
-	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / 12,000+\n[유지] 도감 · 진열장 · 숙련도 · 황금 토큰   |   [초기화] 코인 · 고철 · 일반 개조 · 교대" % [
+	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / %d+\n[유지] 도감 · 진열장 · 숙련도 · 황금 토큰   |   [초기화] 코인 · 고철 · 일반 개조 · 교대" % [
 		IncrementalState.prestige_count,
 		IncrementalState.golden_tokens,
 		int(IncrementalState.run_coins),
+		int(IncrementalState.PRESTIGE_MIN_RUN_COINS),
 	]
 	info_lbl.add_theme_font_size_override("font_size", 15)
 	info_lbl.add_theme_color_override("font_color", Color("#f5d0fe"))
@@ -2021,7 +2022,7 @@ func _build_prestige_panel_contents() -> void:
 		reset_btn.text = "★ 지금 점포 확장 실행 -> 황금 토큰 +%d 획득!" % pending
 		_style_arcade_btn(reset_btn, Color("#701a75"), Color("#f472b6"), Color("#fde047"), 16)
 	else:
-		reset_btn.text = "점포 확장 잠김 (이번 런 누적 코인 12,000 이상 필요)"
+		reset_btn.text = "점포 확장 잠김 (이번 런 누적 코인 %d 이상 필요)" % int(IncrementalState.PRESTIGE_MIN_RUN_COINS)
 		reset_btn.disabled = true
 		_style_arcade_btn(reset_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 14)
 	reset_btn.pressed.connect(func():
@@ -2465,7 +2466,7 @@ func _refresh_hud() -> void:
 			_btn_prestige.text = "★ 확장 +%d [P]" % pend
 			_style_arcade_btn(_btn_prestige, Color("#701a75"), Color("#fde047"), Color("#fde047"), 14)
 		else:
-			var pct: int = clampi(int(floor((IncrementalState.run_coins / 12000.0) * 100.0)), 0, 99)
+			var pct: int = clampi(int(floor((IncrementalState.run_coins / IncrementalState.PRESTIGE_MIN_RUN_COINS) * 100.0)), 0, 99)
 			_btn_prestige.text = "확장 %d%%" % pct
 			_style_arcade_btn(_btn_prestige, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
 

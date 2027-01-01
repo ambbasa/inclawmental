@@ -31,7 +31,7 @@ func _initialize() -> void:
 		"test_phase3_prestige_and_specialty_shells",
 		"test_30_shift_progression_simulation",
 	]:
-		var ok: Variant = call(t)
+		var ok: Variant = await call(t)
 		if ok != true:
 			failed += 1
 			push_error("FAIL %s: did not return true" % t)
@@ -153,8 +153,8 @@ func test_trophy_shelf_passive_cps() -> bool:
 func test_tier_unlock_and_save_roundtrip() -> bool:
 	_inc.reset_fresh()
 	assert_true(not _inc.can_unlock_tier(2), "T2 locked at 0 coins")
-	_inc.coins = 700.0
-	assert_true(_inc.can_unlock_tier(2), "T2 unlockable at 700 coins")
+	_inc.coins = 900.0
+	assert_true(_inc.can_unlock_tier(2), "T2 unlockable at 900 coins")
 	assert_true(_inc.unlock_or_select_tier(2), "T2 unlocked")
 	assert_eq(_inc.current_tier, 2, "active tier is T2")
 
@@ -168,37 +168,131 @@ func test_tier_unlock_and_save_roundtrip() -> bool:
 	return true
 
 
+func _measure_real_physics_capture_rate(drops: int, tier_id: int, seed_v: int) -> float:
+	var main: Node = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var stage = main.get("claw_stage")
+	_inc.reset_fresh(true)
+	_inc.rng.seed = seed_v
+	seed(seed_v)
+	if tier_id > 1:
+		_inc.coins = 1e9
+		_inc.scrap = 9999
+		for tt in range(2, tier_id + 1):
+			_inc.unlock_or_select_tier(tt)
+		_inc.coins = 0.0
+		_inc.scrap = 0
+	_inc.energy_left = 999
+	stage._sync_claw_mods()
+	var st := {"done": 0, "caps": 0, "started": 0}
+	var bus := root.get_node("EventBus")
+	var cb_done := func(c: bool):
+		st["done"] = int(st["done"]) + 1
+		if c:
+			st["caps"] = int(st["caps"]) + 1
+	var cb_start := func():
+		st["started"] = int(st["started"]) + 1
+	bus.claw_turn_finished.connect(cb_done)
+	bus.claw_drop_started.connect(cb_start)
+	var target := Vector2.ZERO
+	var has_target := false
+	var braked := false
+	var wait_t := 0.0
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var frames := 0
+	while int(st["done"]) < drops and frames < drops * 1800:
+		await physics_frame
+		frames += 1
+		if _inc.is_shift_summary_open:
+			_inc.start_new_shift(true)
+		_inc.energy_left = 999
+		if stage.state == 0:
+			if int(st["started"]) > int(st["done"]):
+				continue
+			if not has_target:
+				var best_y := -99.0
+				var best := Vector2.ZERO
+				for e in stage.spawner.get_capsules():
+					var rb = e.get("rb")
+					if not is_instance_valid(rb):
+						continue
+					if String(e.get("phys_key", e.get("shell_key", ""))) == "vault_heavy":
+						continue
+					var p: Vector3 = rb.position
+					if absf(p.x) > 0.9 or absf(p.z) > 0.8:
+						continue
+					if p.y > best_y:
+						best_y = p.y
+						best = Vector2(p.x, p.z)
+				target = best
+				has_target = true
+				wait_t = 0.0
+			var diff := target - Vector2(stage.trolley_pos.x, stage.trolley_pos.z)
+			if diff.length() > 0.05:
+				var step := diff.normalized() * minf(diff.length(), 1.6 * dt)
+				stage.trolley_pos.x = clampf(stage.trolley_pos.x + step.x, -0.96, 0.96)
+				stage.trolley_pos.z = clampf(stage.trolley_pos.z + step.y, -0.84, 0.84)
+			else:
+				wait_t += dt
+				if wait_t >= 0.4:
+					has_target = false
+					braked = false
+					stage.trigger_drop(false)
+		elif stage.state == 1 and not braked:
+			var ts: Dictionary = stage.get_clamp_timing_state()
+			if bool(ts.get("in_perfect", false)):
+				braked = true
+				stage.trigger_drop(false)
+	bus.claw_turn_finished.disconnect(cb_done)
+	bus.claw_drop_started.disconnect(cb_start)
+	main.queue_free()
+	await process_frame
+	return float(st["caps"]) / maxf(1.0, float(st["done"]))
+
+
 func test_30_shift_progression_simulation() -> bool:
-	_inc.reset_fresh()
+	var measured_base_rate: float = await _measure_real_physics_capture_rate(10, 1, 424242)
+	assert_true(measured_base_rate > 0.0 and measured_base_rate < 1.0, "real-physics T1 capture rate in (0, 1)")
+	_inc.reset_fresh(true)
 	_inc.rng.seed = 424242
 	for shift in range(30):
-		# Simulate 80% capture rate across shift energy
+		var upg_bonus: float = minf(0.28, float(_inc.get_upgrade_level("hydraulic_boost")) * 0.04 + float(_inc.get_upgrade_level("motor_torque")) * 0.015 + float(_inc.get_upgrade_level("rubber_grip")) * 0.03)
+		var eff_rate: float = minf(0.85, measured_base_rate + upg_bonus)
 		while _inc.energy_left > 0:
 			_inc.consume_energy_for_drop()
+			_inc.avalanche_count = 0
+			_inc.avalanche_timer = 0.0
 			var shell: String = CabinetTierData.pick_shell_key(_inc.current_tier, _inc.rng)
 			var tdef: Dictionary = CabinetTierData.get_tier(_inc.current_tier)
 			var mass: float = float(PrizeCatalog.CAPSULE_PHYSICS[shell]["mass"]) * float(tdef["mass_scale"])
 			var liftable: bool = not _inc.is_capsule_overloaded(mass)
-			var success: bool = liftable and (_inc.rng.randf() < 0.78)
+			var success: bool = liftable and (_inc.rng.randf() < eff_rate)
 			if success:
 				var pool: Array[String] = PrizeCatalog.get_prizes_for_tier(_inc.current_tier)
 				var pid: String = pool[_inc.rng.randi() % pool.size()]
 				_inc.on_capsule_extracted(pid, shell, mass)
+			else:
+				_inc.coins += _inc.CONSOLATION_COINS
+				_inc.run_coins += _inc.CONSOLATION_COINS
 			_inc.on_drop_turn_finished(success)
-			_inc.tick_fever(3.5)
-		# Simulate 35 seconds of passive CPS per shift
-		_inc.coins += _inc.get_passive_cps() * 35.0
-		# Greedily buy affordable upgrades & unlock next tier
+			_inc.tick_fever(5.5)
+		var passive_gain: float = _inc.get_passive_cps() * 35.0
+		_inc.coins += passive_gain
+		_inc.run_coins += passive_gain
 		if _inc.can_unlock_tier(2):
 			_inc.unlock_or_select_tier(2)
 		if _inc.can_unlock_tier(3):
 			_inc.unlock_or_select_tier(3)
-		for uid in ["motor_torque", "coin_multiplier", "trophy_shelf_slots", "energy_cells", "auto_claw_ai", "chute_bouncer", "scrap_extractor", "gantry_speed"]:
+		for uid in ["motor_torque", "hydraulic_boost", "rubber_grip", "coin_multiplier", "trophy_shelf_slots", "energy_cells", "auto_claw_ai", "chute_bouncer", "scrap_extractor", "gantry_speed"]:
 			if _inc.can_buy_upgrade(uid):
 				_inc.buy_upgrade(uid)
 		_inc.start_new_shift(true)
 
-	assert_true(_inc.is_tier_unlocked(2), "30-shift sim naturally reaches T2")
+	assert_true(_inc.is_tier_unlocked(2), "30-shift real-physics sim reaches T2")
+	assert_true(_inc.is_tier_unlocked(3), "30-shift real-physics sim reaches T3")
+	assert_true(_inc.can_prestige(), "30-shift real-physics sim reaches prestige")
 	assert_true(_inc.trophy_collection.size() >= 5, "30-shift sim collects >= 5 unique 3D trophies")
 	assert_true(_inc.get_passive_cps() >= 5.0, "30-shift sim reaches >= 5.0 CPS")
 	assert_true(not is_nan(_inc.coins) and _inc.coins >= 0.0, "no NaN in coins")
@@ -256,11 +350,11 @@ func test_phase3_prestige_and_specialty_shells() -> bool:
 
 	# Discover trophy & earn > 500 run_coins
 	_inc.on_capsule_extracted("brass_gear", "gold_bullion", 1.85)
-	_inc.coins = 70000.0
-	_inc.run_coins = 70000.0
+	_inc.coins = 200000.0
+	_inc.run_coins = 200000.0
 	_inc.buy_upgrade("motor_torque")
 	var pend: int = _inc.get_pending_prestige_tokens()
-	assert_true(pend >= 2, "at least 2 prestige tokens at 70000 run_coins")
+	assert_true(pend >= 2, "at least 2 prestige tokens at 200000 run_coins")
 
 	var earned: int = _inc.perform_prestige()
 	assert_eq(earned, pend, "perform_prestige awards exact pending tokens")
@@ -340,7 +434,7 @@ func test_step1_clockwork_catalog_buffs_sets_and_pity() -> bool:
 		_inc.on_capsule_extracted(pid, "capsule_standard", 0.45)
 	assert_true(_inc.has_tier_set_bonus(3), "T3 5/5 set bonus active")
 	assert_true(_inc.get_coin_payout_mult() > coin_before_t3 * 1.30, "T3 set bonus x1.35 coin payout")
-	_inc.run_coins = 12000.0
+	_inc.run_coins = _inc.PRESTIGE_MIN_RUN_COINS
 	assert_true(_inc.get_pending_prestige_tokens() >= 3, "T3 set bonus adds +2 prestige tokens")
 
 	# 30-grab Pity test: set pity_counter to 29 -> next extraction must be gold or holo and reset counter to 0

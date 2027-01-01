@@ -922,9 +922,11 @@ func _step_claw_state(delta: float) -> void:
 				if not _captured_this_turn:
 					var nm_cm := int(roundf(_closest_drop_to_chute_m * 100.0))
 					var nm_res: Dictionary = IncrementalState.record_near_miss(nm_cm) if (_had_carry_this_turn and nm_cm <= IncrementalState.NEAR_MISS_MAX_CM) else {}
-					IncrementalState.coins += 2.0; EventBus.resources_changed.emit()
+					IncrementalState.coins += IncrementalState.CONSOLATION_COINS
+					IncrementalState.run_coins += IncrementalState.CONSOLATION_COINS
+					EventBus.resources_changed.emit()
 					if nm_res.is_empty():
-						EventBus.toast_requested.emit("위로 코인 +2 적립", Color("#fbbf24"))
+						EventBus.toast_requested.emit("위로 코인 +%d 적립" % int(IncrementalState.CONSOLATION_COINS), Color("#fbbf24"))
 				if _captured_this_turn:
 					_consecutive_misses = 0
 					spawner.clear_recovery_markers()

@@ -46,6 +46,8 @@ var avalanche_count: int = 0
 var avalanche_timer: float = 0.0
 var pity_counter: int = 0
 const PITY_THRESHOLD: int = 15
+const PRESTIGE_MIN_RUN_COINS: float = 35000.0
+const CONSOLATION_COINS: float = 3.0
 
 # Step 2 & 3: Perfect Grip Snap & 10s Overdrive Fever state
 var perfect_clamp_active: bool = false
@@ -304,9 +306,9 @@ func buy_upgrade(upgrade_id: String) -> bool:
 # --- Prestige (Arcade Expansion) Loop ---
 
 func get_pending_prestige_tokens() -> int:
-	if run_coins < 12000.0:
+	if run_coins < PRESTIGE_MIN_RUN_COINS:
 		return 0
-	var base_tokens: int = int(floor(pow(run_coins / 12000.0, 0.42)))
+	var base_tokens: int = int(floor(pow(run_coins / PRESTIGE_MIN_RUN_COINS, 0.42)))
 	var dex_bonus: int = int(trophy_collection.size() / 4)
 	var royal_bonus: int = 2 if has_tier_set_bonus(3) else (1 if has_tier_half_set_bonus(3) else 0)
 	return maxi(1, base_tokens + dex_bonus + royal_bonus)
