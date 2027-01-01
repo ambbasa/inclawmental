@@ -6,6 +6,9 @@ extends Node
 
 var sub_vp: SubViewport
 var vp_view: WorldView
+var _backdrop_rect: TextureRect
+var _bg_portrait_tex: Texture2D
+var _bg_landscape_tex: Texture2D
 var world_env: WorldEnvironment
 var key_light: DirectionalLight3D
 var fill_light: DirectionalLight3D
@@ -85,6 +88,10 @@ func _update_responsive_camera() -> void:
 	var is_portrait: bool = phys_sz.y > phys_sz.x and phys_sz.x > 0.0
 	if trophy_shelf != null:
 		trophy_shelf.visible = not is_portrait
+	if _backdrop_rect != null:
+		var target_bg: Texture2D = _bg_portrait_tex if is_portrait else _bg_landscape_tex
+		if target_bg != null and _backdrop_rect.texture != target_bg:
+			_backdrop_rect.texture = target_bg
 	if _side_view:
 		camera.keep_aspect = Camera3D.KEEP_WIDTH if is_portrait else Camera3D.KEEP_HEIGHT
 		_base_fov = 46.0 if is_portrait else 48.0
@@ -252,9 +259,22 @@ func _build_viewport_and_world() -> void:
 	world_layer.layer = 0
 	add_child(world_layer)
 
+	_bg_portrait_tex = load("res://assets/textures/bg_restore_3_portrait_1080x2340.webp") as Texture2D
+	_bg_landscape_tex = load("res://assets/textures/bg_restore_3_landscape_2560x1440.webp") as Texture2D
+
+	_backdrop_rect = TextureRect.new()
+	_backdrop_rect.name = "ArcadeBackdrop"
+	_backdrop_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_backdrop_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_backdrop_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop_rect.texture = _bg_landscape_tex
+	world_layer.add_child(_backdrop_rect)
+
 	sub_vp = SubViewport.new()
 	sub_vp.name = "WorldSubViewport"
 	sub_vp.own_world_3d = true
+	sub_vp.transparent_bg = true
 	sub_vp.handle_input_locally = false
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	world_layer.add_child(sub_vp)
@@ -272,7 +292,7 @@ func _build_viewport_and_world() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.010, 0.014, 0.022, 1.0)
+	env.background_color = Color(0.0, 0.0, 0.0, 0.0)
 	env.background_energy_multiplier = 0.68
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color("#5d546a")
@@ -315,18 +335,7 @@ func _build_viewport_and_world() -> void:
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 
-	# Dark walnut studio floor underlay matching Clawmancer
-	var table := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(12.0, 12.0)
-	table.mesh = pm
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color("#1c130d")
-	tm.roughness = 0.82
-	table.material_override = tm
-	table.position = Vector3(0.0, -2.295, 0.0)
-	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sub_vp.add_child(table)
+
 
 
 func _build_camera() -> void:

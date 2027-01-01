@@ -807,6 +807,17 @@ func _apply_inclawmental_marquee(node: Node) -> void:
 			mat.emission_texture = tex
 			mat.emission_energy_multiplier = 0.55
 			(node as MeshInstance3D).material_override = mat
+	elif node is MeshInstance3D and node.name == "BackwallStripes":
+		var g_tex: Texture2D = load("res://assets/textures/galaxy_backpanel.jpg") as Texture2D
+		if g_tex != null:
+			var g_mat := StandardMaterial3D.new()
+			g_mat.albedo_texture = g_tex
+			g_mat.roughness = 0.36
+			g_mat.metallic = 0.05
+			g_mat.emission_enabled = true
+			g_mat.emission_texture = g_tex
+			g_mat.emission_energy_multiplier = 0.40
+			(node as MeshInstance3D).material_override = g_mat
 	for c in node.get_children():
 		_apply_inclawmental_marquee(c)
 
