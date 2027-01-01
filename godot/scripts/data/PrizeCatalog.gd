@@ -21,7 +21,7 @@ const CAPSULE_PHYSICS: Dictionary = {
 	},
 	"vault_heavy": {
 		"label": "초중량 황금 금고",
-		"mass": 2.20,
+		"mass": 2.00,
 		"friction": 0.78,
 		"bounce": 0.03,
 		"radius": 0.22,

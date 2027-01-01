@@ -25,6 +25,10 @@ func get_reduce_flashing() -> bool:
 	return bool(meta.get("reduce_flashing", false))
 
 
+func get_screen_shake_scale() -> float:
+	return 0.45 if get_reduce_flashing() else 1.0
+
+
 func set_reduce_flashing(val: bool) -> void:
 	meta["reduce_flashing"] = val
 	EventBus.settings_changed.emit()

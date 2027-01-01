@@ -45,7 +45,7 @@ var auto_claw_enabled: bool = false
 var avalanche_count: int = 0
 var avalanche_timer: float = 0.0
 var pity_counter: int = 0
-const PITY_THRESHOLD: int = 30
+const PITY_THRESHOLD: int = 15
 
 # Step 2 & 3: Perfect Grip Snap & 10s Overdrive Fever state
 var perfect_clamp_active: bool = false
@@ -76,7 +76,7 @@ const OFFLINE_AUTO_EFFICIENCY: float = 0.80
 var pending_offline_report: Dictionary = {}
 
 # Reward Overhaul: Use-Based Mastery (#18), Honest Near-Miss (#14), Endowed Progress (#13)
-const ENDOWED_PITY_START: int = 3
+const ENDOWED_PITY_START: int = 2
 const ENDOWED_FEVER_START: float = 25.0
 const NEAR_MISS_MAX_CM: int = 45 # Only genuine chute-lip slips within 45cm trigger near-miss feedback
 var mastery_perfects: int = 0
@@ -86,6 +86,7 @@ var best_near_miss_cm: int = 0
 # Pillar 1 (#06 Weapon Evolution) & Pillar 2 (#07/#04 Heavy Vault Ability Gating)
 var unlocked_evolutions: Array[String] = []
 var vaults_cracked: int = 0
+var vault_token_claimed_tiers: Array[int] = []
 
 # Passive CPS accumulator
 var _cps_emit_accum: float = 0.0
@@ -139,6 +140,7 @@ func reset_fresh(apply_endowed: bool = false) -> void:
 	best_near_miss_cm = 0
 	unlocked_evolutions.clear()
 	vaults_cracked = 0
+	vault_token_claimed_tiers.clear()
 	pity_counter = ENDOWED_PITY_START if apply_endowed else 0
 	start_new_shift(false)
 	if apply_endowed:
@@ -253,9 +255,9 @@ func buy_upgrade(upgrade_id: String) -> bool:
 # --- Prestige (Arcade Expansion) Loop ---
 
 func get_pending_prestige_tokens() -> int:
-	if run_coins < 500.0:
+	if run_coins < 5000.0:
 		return 0
-	var base_tokens: int = int(floor(sqrt(run_coins / 500.0)))
+	var base_tokens: int = int(floor(pow(run_coins / 5000.0, 0.42)))
 	var dex_bonus: int = int(trophy_collection.size() / 4)
 	var royal_bonus: int = 2 if has_tier_set_bonus(3) else (1 if has_tier_half_set_bonus(3) else 0)
 	return maxi(1, base_tokens + dex_bonus + royal_bonus)
@@ -283,6 +285,7 @@ func perform_prestige() -> int:
 	unlocked_tiers = [1]
 	upgrade_levels.clear()
 	unlocked_evolutions.clear()
+	vault_token_claimed_tiers.clear()
 	auto_claw_enabled = false
 	is_shift_summary_open = false
 	_refresh_displayed_trophies()
@@ -376,10 +379,10 @@ func get_combo_tier(streak: int = -1) -> int:
 
 func get_combo_mult(streak: int = -1) -> float:
 	match get_combo_tier(streak):
-		4: return 2.00
-		3: return 1.60
-		2: return 1.35
-		1: return 1.15
+		4: return 1.55
+		3: return 1.38
+		2: return 1.22
+		1: return 1.10
 		_: return 1.00
 
 
@@ -411,7 +414,7 @@ func get_perfect_window_mult() -> float:
 
 
 func get_perfect_coin_mult() -> float:
-	return 2.25 if get_mastery_level("perfect") >= 2 else 2.0
+	return 1.65 if get_mastery_level("perfect") >= 2 else 1.45
 
 
 # --- #14 Honest Near-Miss Feedback ---
@@ -460,9 +463,9 @@ func check_and_unlock_evolutions() -> Array[String]:
 func get_vault_required_mass_kg(tier_id: int = -1) -> float:
 	var t: int = current_tier if tier_id < 0 else tier_id
 	match t:
-		1: return 2.20
-		2: return 3.40
-		_: return 4.80
+		1: return 2.00
+		2: return 3.10
+		_: return 4.10
 
 
 func is_vault_overloaded(vault_mass_kg: float) -> bool:
@@ -472,9 +475,13 @@ func is_vault_overloaded(vault_mass_kg: float) -> bool:
 
 func on_vault_extracted(tier_id: int = -1) -> Dictionary:
 	var t: int = current_tier if tier_id < 0 else tier_id
-	var bonus_coins: float = roundf(150.0 * float(t) * get_coin_payout_mult())
-	var bonus_scrap: int = 5 * t
-	var bonus_tokens: int = 1
+	var first_for_tier: bool = not vault_token_claimed_tiers.has(t)
+	var bonus_tokens: int = 1 if first_for_tier else 0
+	if first_for_tier:
+		vault_token_claimed_tiers.append(t)
+	var repeat_mult: float = 1.0 if first_for_tier else 1.25
+	var bonus_coins: float = roundf(150.0 * float(t) * get_coin_payout_mult() * repeat_mult)
+	var bonus_scrap: int = (5 * t) + (0 if first_for_tier else 2)
 	coins += bonus_coins
 	lifetime_coins += bonus_coins
 	run_coins += bonus_coins
@@ -487,7 +494,8 @@ func on_vault_extracted(tier_id: int = -1) -> Dictionary:
 	AudioManager.play_sfx("jackpot", 1.05, 0.0)
 	EventBus.camera_shake_requested.emit(0.38)
 	EventBus.camera_zoom_punch_requested.emit(-3.6, 0.30)
-	EventBus.toast_requested.emit("★ 초중량 황금 금고 개봉! +%d 코인 · 고철 +%d · 황금 토큰 +1!" % [int(bonus_coins), bonus_scrap], Color("#fde047"))
+	var tok_txt: String = " · 황금 토큰 +1!" if bonus_tokens > 0 else " (재개봉 보너스!)"
+	EventBus.toast_requested.emit("★ 초중량 황금 금고 개봉! +%d 코인 · 고철 +%d%s" % [int(bonus_coins), bonus_scrap, tok_txt], Color("#fde047"))
 	EventBus.resources_changed.emit()
 	EventBus.shift_state_changed.emit()
 	save_now()
@@ -538,7 +546,7 @@ func register_clamp_timing(grade: String) -> void:
 		mastery_perfects += 1
 		var new_mlv: int = get_mastery_level("perfect")
 		if new_mlv > prev_mlv:
-			var m_txt: String = "퍼펙트 판정 창 +15%" if new_mlv == 1 else "퍼펙트 코인 보너스 2.25x"
+			var m_txt: String = "퍼펙트 판정 창 +15%" if new_mlv == 1 else "퍼펙트 코인 보너스 1.65x"
 			EventBus.toast_requested.emit("★ 정밀 조준 숙련 Lv.%d 달성! (%s)" % [new_mlv, m_txt], Color("#38bdf8"))
 		add_fever_charge(35.0)
 	elif grade == "good":
@@ -568,7 +576,7 @@ func start_fever() -> void:
 	AudioManager.play_sfx("fever_fanfare", 1.0, -1.0)
 	EventBus.camera_shake_requested.emit(0.32)
 	EventBus.camera_zoom_punch_requested.emit(-3.0, 0.25)
-	EventBus.toast_requested.emit("★ OVERDRIVE FEVER! 10초간 무제한 인양 · 에너지 무료 · 코인 x2!", Color("#fde047"))
+	EventBus.toast_requested.emit("★ OVERDRIVE FEVER! 10초간 무제한 인양 · 에너지 무료 · 코인 x1.5!", Color("#fde047"))
 	EventBus.fever_state_changed.emit(true, fever_timer, 100.0)
 
 
@@ -597,24 +605,26 @@ func get_gantry_speed_mult() -> float:
 
 
 func get_low_voltage_chance() -> float:
+	var don_tension: float = 0.20 if double_or_nothing_active else 0.0
 	if active_synergy_id == "magnet_vortex":
-		return 0.0
+		return don_tension
 	var tier_d: Dictionary = CabinetTierData.get_tier(current_tier)
 	var base_c: float = float(tier_d.get("low_voltage_chance", 0.12))
 	var stab_lv: int = get_upgrade_level("voltage_stabilizer")
+	var effective: float = base_c
 	if stab_lv >= 2:
-		return 0.0
+		effective = 0.0
 	elif stab_lv == 1:
-		return base_c * 0.5
-	return base_c
+		effective = base_c * 0.5
+	return minf(0.45, effective + don_tension)
 
 
 func get_chute_bouncer_mult() -> float:
 	var lv: int = get_upgrade_level("chute_bouncer")
 	match lv:
-		1: return 1.3
-		2: return 1.7
-		3: return 2.3
+		1: return 1.15
+		2: return 1.35
+		3: return 1.60
 		_: return 1.0
 
 
@@ -622,16 +632,16 @@ func get_coin_payout_mult() -> float:
 	var upg: float = 1.0 + float(get_upgrade_level("coin_multiplier")) * 0.25
 	var trophy: float = 1.0 + _get_trophy_buff_total("coin_pct")
 	var royal_mult: float = 1.35 if has_tier_set_bonus(3) else 1.0
-	var fever_m: float = 2.0 if fever_active else 1.0
+	var fever_m: float = 1.5 if fever_active else 1.0
 	var syn_m: float = 1.0
 	if active_synergy_id == "golden_lens":
 		syn_m = 1.30
 	elif active_synergy_id == "scrap_furnace":
 		syn_m = 1.25
 	elif active_synergy_id == "vip_jackpot":
-		syn_m = 1.55
+		syn_m = 1.35
 	elif active_synergy_id == "glass_claw":
-		syn_m = 2.00
+		syn_m = 1.55
 	elif active_synergy_id == "gilded_magnet":
 		syn_m = 1.35
 	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult * fever_m * syn_m
@@ -696,11 +706,11 @@ func get_avalanche_mult(count: int) -> float:
 	var mas_add: float = 0.15 if (count >= 2 and get_mastery_level("avalanche") >= 1) else 0.0
 	var syn_add: float = (0.7 if (count >= 2 and active_synergy_id == "avalanche_amp") else 0.0) + mas_add
 	if count >= 4:
-		return 4.0 + syn_add
+		return 2.20 + syn_add
 	elif count == 3:
-		return 2.5 + syn_add
+		return 1.60 + syn_add
 	elif count == 2:
-		return 1.5 + syn_add
+		return 1.25 + syn_add
 	return 1.0
 
 
@@ -879,7 +889,7 @@ func can_start_double_or_nothing() -> bool:
 
 func get_double_or_nothing_loss_preview() -> float:
 	var stake: float = double_or_nothing_stake if double_or_nothing_active else roundf(shift_coins_earned)
-	return minf(coins, roundf(stake * 0.5))
+	return minf(coins, roundf(stake * 0.75))
 
 
 func start_double_or_nothing() -> bool:
@@ -920,13 +930,13 @@ func on_drop_turn_finished(captured: bool) -> void:
 			EventBus.camera_shake_requested.emit(0.28)
 			EventBus.toast_requested.emit("★ DOUBLE OR NOTHING 성공! 교대 수익 x2 (+%d 코인)!" % int(win_bonus), Color("#fde047"))
 		else:
-			var loss: float = minf(coins, roundf(double_or_nothing_stake * 0.5))
+			var loss: float = minf(coins, roundf(double_or_nothing_stake * 0.75))
 			coins = maxf(0.0, coins - loss)
 			shift_coins_earned = maxf(0.0, shift_coins_earned - loss)
 			double_or_nothing_outcome = "lost"
 			double_or_nothing_delta = -loss
 			AudioManager.play_sfx("tilt_alarm", 1.0, -1.0)
-			EventBus.toast_requested.emit("더블 업 실패... 교대 수익 50%% (-%d 코인) 반납!" % int(loss), Color("#f87171"))
+			EventBus.toast_requested.emit("더블 업 실패... 교대 수익 75%% (-%d 코인) 반납!" % int(loss), Color("#f87171"))
 		EventBus.resources_changed.emit()
 		EventBus.shift_state_changed.emit()
 		if not fever_active:
@@ -1166,6 +1176,7 @@ func to_dict() -> Dictionary:
 		"best_near_miss_cm": best_near_miss_cm,
 		"unlocked_evolutions": unlocked_evolutions.duplicate(),
 		"vaults_cracked": vaults_cracked,
+		"vault_token_claimed_tiers": vault_token_claimed_tiers.duplicate(),
 		"last_saved_unix": int(Time.get_unix_time_from_system()),
 	}
 
@@ -1199,6 +1210,12 @@ func from_dict(d: Dictionary) -> void:
 	mastery_captures = maxi(0, int(d.get("mastery_captures", 0)))
 	best_near_miss_cm = maxi(0, int(d.get("best_near_miss_cm", 0)))
 	vaults_cracked = maxi(0, int(d.get("vaults_cracked", 0)))
+	vault_token_claimed_tiers.clear()
+	var raw_vt: Array = d.get("vault_token_claimed_tiers", [])
+	for vt in raw_vt:
+		var ti: int = int(vt)
+		if not vault_token_claimed_tiers.has(ti):
+			vault_token_claimed_tiers.append(ti)
 	unlocked_evolutions.clear()
 	var raw_evos: Array = d.get("unlocked_evolutions", [])
 	for ev in raw_evos:

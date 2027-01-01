@@ -183,7 +183,7 @@ func _process(delta: float) -> void:
 				_avalanche_lbl.text = "★ AVALANCHE x%.1f (%d연쇄!)" % [mult, IncrementalState.avalanche_count]
 				_avalanche_lbl.add_theme_color_override("font_color", Color("#fbcfe8"))
 			else:
-				_avalanche_lbl.text = "연쇄 대기 (%.1fs) — 1개 더 낙하 시 x1.5!" % IncrementalState.avalanche_timer
+				_avalanche_lbl.text = "연쇄 대기 (%.1fs) — 1개 더 낙하 시 x1.25!" % IncrementalState.avalanche_timer
 				_avalanche_lbl.add_theme_color_override("font_color", Color("#fde68a"))
 			var av_win: float = maxf(0.5, IncrementalState.get_avalanche_window())
 			_avalanche_bar.value = clampf(IncrementalState.avalanche_timer / av_win, 0.0, 1.0) * 100.0
@@ -1117,7 +1117,7 @@ func _build_prestige_panel_contents() -> void:
 	banner.add_child(bv)
 
 	var info_lbl := Label.new()
-	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / 500+\n[유지] 도감 · 진열장 · 숙련도 · 황금 토큰   |   [초기화] 코인 · 고철 · 일반 개조 · 교대" % [
+	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / 5,000+\n[유지] 도감 · 진열장 · 숙련도 · 황금 토큰   |   [초기화] 코인 · 고철 · 일반 개조 · 교대" % [
 		IncrementalState.prestige_count,
 		IncrementalState.golden_tokens,
 		int(IncrementalState.run_coins),
@@ -1140,7 +1140,7 @@ func _build_prestige_panel_contents() -> void:
 		reset_btn.text = "★ 지금 점포 확장 실행 -> 황금 토큰 +%d 획득!" % pending
 		_style_arcade_btn(reset_btn, Color("#701a75"), Color("#f472b6"), Color("#fde047"), 16)
 	else:
-		reset_btn.text = "점포 확장 잠김 (이번 런 누적 코인 500 이상 필요)"
+		reset_btn.text = "점포 확장 잠김 (이번 런 누적 코인 5,000 이상 필요)"
 		reset_btn.disabled = true
 		_style_arcade_btn(reset_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 14)
 	reset_btn.pressed.connect(func():
@@ -1251,7 +1251,7 @@ func _build_collection_panel_contents() -> void:
 	m_title.add_theme_color_override("font_color", Color("#e9d5ff"))
 	mv.add_child(m_title)
 	var m_body := Label.new()
-	m_body.text = "  └─ 정밀 조준 Lv.%d (%d회 | 5: 판정창+15%%, 15: 코인 2.25x)\n  └─ 눈사태 연쇄 Lv.%d (%d회 | 5: 배율+0.15x, 15: 피버+10%%)\n  └─ 베테랑 크레인 Lv.%d (%d회 | 20: 이속+8%%, 60: 오프라인+5%%)" % [
+	m_body.text = "  └─ 정밀 조준 Lv.%d (%d회 | 5: 판정창+15%%, 15: 코인 1.65x)\n  └─ 눈사태 연쇄 Lv.%d (%d회 | 5: 배율+0.15x, 15: 피버+10%%)\n  └─ 베테랑 크레인 Lv.%d (%d회 | 20: 이속+8%%, 60: 오프라인+5%%)" % [
 		IncrementalState.get_mastery_level("perfect"), IncrementalState.mastery_perfects,
 		IncrementalState.get_mastery_level("avalanche"), IncrementalState.mastery_avalanches,
 		IncrementalState.get_mastery_level("captures"), IncrementalState.mastery_captures,
@@ -1485,7 +1485,7 @@ func _refresh_hud() -> void:
 			_btn_prestige.text = "★ 확장 +%d [P]" % pend
 			_style_arcade_btn(_btn_prestige, Color("#701a75"), Color("#fde047"), Color("#fde047"), 14)
 		else:
-			var pct: int = clampi(int(floor((IncrementalState.run_coins / 500.0) * 100.0)), 0, 99)
+			var pct: int = clampi(int(floor((IncrementalState.run_coins / 5000.0) * 100.0)), 0, 99)
 			_btn_prestige.text = "확장 %d%%" % pct
 			_style_arcade_btn(_btn_prestige, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
 

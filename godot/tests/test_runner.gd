@@ -153,8 +153,8 @@ func test_trophy_shelf_passive_cps() -> bool:
 func test_tier_unlock_and_save_roundtrip() -> bool:
 	_inc.reset_fresh()
 	assert_true(not _inc.can_unlock_tier(2), "T2 locked at 0 coins")
-	_inc.coins = 200.0
-	assert_true(_inc.can_unlock_tier(2), "T2 unlockable at 200 coins")
+	_inc.coins = 500.0
+	assert_true(_inc.can_unlock_tier(2), "T2 unlockable at 500 coins")
 	assert_true(_inc.unlock_or_select_tier(2), "T2 unlocked")
 	assert_eq(_inc.current_tier, 2, "active tier is T2")
 
@@ -226,18 +226,18 @@ func test_phase2_stack_nudge_and_avalanche() -> bool:
 
 	# Avalanche combo cascade check (1 -> 1.0x, 2 -> 1.5x, 3 -> 2.5x, 4 -> 4.0x)
 	assert_eq(_inc.get_avalanche_mult(1), 1.0, "avalanche 1 -> 1.0x")
-	assert_eq(_inc.get_avalanche_mult(2), 1.5, "avalanche 2 -> 1.5x")
-	assert_eq(_inc.get_avalanche_mult(3), 2.5, "avalanche 3 -> 2.5x")
-	assert_eq(_inc.get_avalanche_mult(4), 4.0, "avalanche 4 -> 4.0x")
+	assert_eq(_inc.get_avalanche_mult(2), 1.25, "avalanche 2 -> 1.25x")
+	assert_eq(_inc.get_avalanche_mult(3), 1.6, "avalanche 3 -> 1.6x")
+	assert_eq(_inc.get_avalanche_mult(4), 2.2, "avalanche 4 -> 2.2x")
 
 	var r1: Dictionary = _inc.on_capsule_extracted("brass_gear", "plush_box", 0.52)
 	var r2: Dictionary = _inc.on_capsule_extracted("brass_gear", "plush_box", 0.52)
 	var r3: Dictionary = _inc.on_capsule_extracted("brass_gear", "plush_box", 0.52)
 	assert_eq(int(r1["avalanche_count"]), 1, "1st capture avalanche_count=1")
 	assert_eq(int(r2["avalanche_count"]), 2, "2nd rapid capture avalanche_count=2")
-	assert_eq(float(r2["avalanche_mult"]), 1.5, "2nd rapid capture mult=1.5")
+	assert_eq(float(r2["avalanche_mult"]), 1.25, "2nd rapid capture mult=1.25")
 	assert_eq(int(r3["avalanche_count"]), 3, "3rd rapid capture avalanche_count=3")
-	assert_eq(float(r3["avalanche_mult"]), 2.5, "3rd rapid capture mult=2.5")
+	assert_eq(float(r3["avalanche_mult"]), 1.6, "3rd rapid capture mult=1.6")
 	return true
 
 
@@ -256,11 +256,11 @@ func test_phase3_prestige_and_specialty_shells() -> bool:
 
 	# Discover trophy & earn > 500 run_coins
 	_inc.on_capsule_extracted("brass_gear", "gold_bullion", 1.85)
-	_inc.coins = 2000.0
-	_inc.run_coins = 2000.0
+	_inc.coins = 30000.0
+	_inc.run_coins = 30000.0
 	_inc.buy_upgrade("motor_torque")
 	var pend: int = _inc.get_pending_prestige_tokens()
-	assert_true(pend >= 2, "at least 2 prestige tokens at 2000 run_coins")
+	assert_true(pend >= 2, "at least 2 prestige tokens at 30000 run_coins")
 
 	var earned: int = _inc.perform_prestige()
 	assert_eq(earned, pend, "perform_prestige awards exact pending tokens")
@@ -340,7 +340,7 @@ func test_step1_clockwork_catalog_buffs_sets_and_pity() -> bool:
 		_inc.on_capsule_extracted(pid, "capsule_standard", 0.45)
 	assert_true(_inc.has_tier_set_bonus(3), "T3 5/5 set bonus active")
 	assert_true(_inc.get_coin_payout_mult() > coin_before_t3 * 1.30, "T3 set bonus x1.35 coin payout")
-	_inc.run_coins = 500.0
+	_inc.run_coins = 5000.0
 	assert_true(_inc.get_pending_prestige_tokens() >= 3, "T3 set bonus adds +2 prestige tokens")
 
 	# 30-grab Pity test: set pity_counter to 29 -> next extraction must be gold or holo and reset counter to 0
@@ -358,14 +358,14 @@ func test_step1_clockwork_catalog_buffs_sets_and_pity() -> bool:
 			"boss_shred_roller": {"count": 1, "best_variant": "holo"},
 		},
 		"displayed_trophies": ["hero_warrior", "boss_shred_roller"],
-		"pity_counter": 17,
+		"pity_counter": 11,
 	}
 	_inc.reset_fresh()
 	_inc.from_dict(legacy_save)
 	assert_true(_inc.trophy_collection.has("brass_gear"), "legacy hero_warrior migrated to brass_gear")
 	assert_true(_inc.trophy_collection.has("astral_clock"), "legacy boss_shred_roller migrated to astral_clock")
 	assert_eq(String(_inc.trophy_collection["brass_gear"]["best_variant"]), "gold", "migrated variant preserved")
-	assert_eq(_inc.pity_counter, 17, "pity_counter restored from save")
+	assert_eq(_inc.pity_counter, 11, "pity_counter restored from save")
 	_save.clear_save()
 	return true
 
@@ -394,7 +394,7 @@ func test_step2_and_step3_perfect_snap_and_overdrive_fever() -> bool:
 	assert_eq(_inc.fever_timer, 10.0, "Fever starts at 10.0s")
 	assert_true(not _inc.is_capsule_overloaded(9.99), "Fever grants unlimited lift capacity")
 	assert_true(_inc.get_gantry_speed_mult() > spd_before * 1.60, "Fever boosts gantry speed x1.65")
-	assert_true(_inc.get_coin_payout_mult() > coin_before * 1.95, "Fever boosts coin payout x2.0")
+	assert_true(_inc.get_coin_payout_mult() > coin_before * 1.45, "Fever boosts coin payout x1.5")
 
 	# Energy is free during Fever
 	var en_before: int = _inc.energy_left
@@ -422,7 +422,7 @@ func test_step4_press_your_luck_double_or_nothing() -> bool:
 	_inc.shift_coins_earned = 80.0
 	_inc.energy_left = 0
 	assert_true(_inc.can_start_double_or_nothing(), "can start Double or Nothing with >=10 shift coins")
-	assert_eq(_inc.get_double_or_nothing_loss_preview(), 40.0, "loss preview is 50% of stake")
+	assert_eq(_inc.get_double_or_nothing_loss_preview(), 60.0, "loss preview is 75% of stake")
 
 	var started: bool = _inc.start_double_or_nothing()
 	assert_true(started, "start_double_or_nothing returns true")
@@ -498,7 +498,7 @@ func test_step5_shift_synergy_modules_3pick1() -> bool:
 	assert_true(_inc.select_next_synergy("vip_jackpot"), "select vip_jackpot")
 	_inc.start_new_shift(true)
 	assert_eq(_inc.energy_left, base_en - 1, "vip_jackpot reduces shift energy by 1")
-	assert_true(_inc.get_coin_payout_mult() >= 1.54, "vip_jackpot boosts coin payout +55%")
+	assert_true(_inc.get_coin_payout_mult() >= 1.34, "vip_jackpot boosts coin payout +35%")
 
 	# Verify save/load preserves active_synergy_id
 	var snap: Dictionary = _inc.to_dict()
@@ -556,17 +556,17 @@ func test_step6_offline_passive_earnings_and_cap() -> bool:
 func test_reward_overhaul_and_anti_slop_systems() -> bool:
 	# 1) Endowed Progress (#13): fresh new game starts with honest head start
 	_inc.reset_fresh(true)
-	assert_eq(_inc.pity_counter, 3, "endowed progress seeds pity at 3/30")
-	assert_eq(_inc.PITY_THRESHOLD, 30, "pity threshold stays honest at 30")
+	assert_eq(_inc.pity_counter, 2, "endowed progress seeds pity at 2/15")
+	assert_eq(_inc.PITY_THRESHOLD, 15, "pity threshold tuned to 15")
 	assert_true(absf(_inc.fever_gauge - 25.0) < 0.01, "endowed progress seeds fever at 25%")
 
 	# 2) Combo Multipliers (#05) & Fair 1-Tier Decay on Miss
 	_inc.reset_fresh()
 	assert_eq(_inc.get_combo_mult(1), 1.00, "combo 1 -> 1.00x")
-	assert_eq(_inc.get_combo_mult(2), 1.15, "combo 2 -> 1.15x")
-	assert_eq(_inc.get_combo_mult(4), 1.35, "combo 4 -> 1.35x")
-	assert_eq(_inc.get_combo_mult(7), 1.60, "combo 7 -> 1.60x")
-	assert_eq(_inc.get_combo_mult(10), 2.00, "combo 10 -> 2.00x")
+	assert_eq(_inc.get_combo_mult(2), 1.10, "combo 2 -> 1.10x")
+	assert_eq(_inc.get_combo_mult(4), 1.22, "combo 4 -> 1.22x")
+	assert_eq(_inc.get_combo_mult(7), 1.38, "combo 7 -> 1.38x")
+	assert_eq(_inc.get_combo_mult(10), 1.55, "combo 10 -> 1.55x")
 	_inc.consecutive_captures = 10
 	_inc.energy_left = 5
 	_inc.on_drop_turn_finished(false)
@@ -585,7 +585,7 @@ func test_reward_overhaul_and_anti_slop_systems() -> bool:
 	var base_coin_m: float = _inc.get_coin_payout_mult()
 	var base_lift: float = _inc.get_lift_capacity_kg()
 	_inc.active_synergy_id = "glass_claw"
-	assert_true(absf(_inc.get_coin_payout_mult() - base_coin_m * 2.0) < 0.01, "glass_claw doubles coin payout")
+	assert_true(absf(_inc.get_coin_payout_mult() - base_coin_m * 1.55) < 0.01, "glass_claw boosts coin payout x1.55")
 	assert_true(absf(_inc.get_lift_capacity_kg() - base_lift * 0.75) < 0.01, "glass_claw reduces lift by 25%")
 	_inc.active_synergy_id = "overclock_turbine"
 	assert_eq(_inc.get_max_energy(), 8, "overclock_turbine reduces shift energy by 2")
@@ -618,7 +618,7 @@ func test_reward_overhaul_and_anti_slop_systems() -> bool:
 	for _i in range(10):
 		_inc.register_clamp_timing("perfect")
 	assert_eq(_inc.get_mastery_level("perfect"), 2, "15 perfects unlocks Lv2")
-	assert_true(absf(_inc.get_perfect_coin_mult() - 2.25) < 0.001, "perfect Lv2 raises coin bonus to 2.25x")
+	assert_true(absf(_inc.get_perfect_coin_mult() - 1.65) < 0.001, "perfect Lv2 raises coin bonus to 1.65x")
 
 	# 6) Honest Near-Miss Feedback (#14) & Save Roundtrip
 	_inc.reset_fresh()
@@ -665,7 +665,7 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	# Pillar 2: Heavy Jackpot Vault Ability Gating (#07 / #04)
 	_inc.reset_fresh()
 	var t1_req: float = _inc.get_vault_required_mass_kg(1)
-	assert_true(absf(t1_req - 2.20) < 0.001, "T1 heavy vault requires 2.20kg lift")
+	assert_true(absf(t1_req - 2.00) < 0.001, "T1 heavy vault requires 2.00kg lift")
 	assert_true(_inc.is_vault_overloaded(t1_req), "stock 0.85kg lift cannot lift T1 vault")
 	_inc.upgrade_levels["motor_torque"] = 3 # 0.85 + 1.65 = 2.50kg
 	assert_true(not _inc.is_vault_overloaded(t1_req), "motor_torque Lv3 (2.50kg) unlocks T1 vault lift")
@@ -674,6 +674,11 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	assert_true(bool(vres.get("is_vault", false)), "vault extraction marked is_vault")
 	assert_eq(_inc.golden_tokens, tokens_before + 1, "vault awards +1 golden token")
 	assert_eq(_inc.vaults_cracked, 1, "vaults_cracked incremented to 1")
+	var vres2: Dictionary = _inc.on_vault_extracted(1)
+	assert_eq(int(vres2["tokens"]), 0, "repeat T1 vault crack grants 0 extra tokens")
+	_inc.upgrade_levels["motor_torque"] = 6
+	assert_true(not _inc.is_vault_overloaded(_inc.get_vault_required_mass_kg(3)), "T3 heavy vault liftable at max motor_torque Lv.6")
+	assert_true(_save.get_screen_shake_scale() > 0.0, "SaveManager.get_screen_shake_scale works")
 	assert_true(float(vres["coins"]) >= 150.0, "vault awards at least 150 coins")
 
 	# Pillar 3: Dropped Loot Recovery Bonus (+30%) (#17)

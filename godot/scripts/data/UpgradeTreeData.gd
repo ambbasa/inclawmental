@@ -196,7 +196,7 @@ const UPGRADES: Array[Dictionary] = [
 		"id": "chute_bouncer",
 		"category": "chute",
 		"name": "슈트 배율 바운스 트레이",
-		"desc": "슈트 낙하 정산 배율 ×1.3 / ×1.7 / ×2.3 추가 적용",
+		"desc": "슈트 낙하 정산 배율 ×1.15 / ×1.35 / ×1.60 추가 적용",
 		"max_level": 3,
 		"base_coins": 75.0,
 		"growth": 2.1,
