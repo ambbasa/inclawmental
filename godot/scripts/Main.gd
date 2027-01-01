@@ -139,8 +139,24 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kev_esc: InputEventKey = event as InputEventKey
+		if kev_esc.keycode == KEY_ESCAPE and hud != null and hud.is_trophy_inspect_open():
+			hud.close_trophy_inspect()
+			return
 	if IncrementalState.is_shift_summary_open or IncrementalState.is_upgrade_modal_open:
 		return
+	if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		if camera != null and trophy_shelf != null and vp_view != null:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			var vp_pos: Vector2 = vp_view.view_transform().affine_inverse() * mb.position
+			var ray_origin: Vector3 = camera.project_ray_origin(vp_pos)
+			var ray_dir: Vector3 = camera.project_ray_normal(vp_pos)
+			var hit_pid: String = trophy_shelf.pick_trophy_from_ray(ray_origin, ray_dir)
+			if hit_pid != "":
+				AudioManager.play_sfx("ui_brass_hover", 1.05, -2.0)
+				EventBus.trophy_inspected.emit(hit_pid)
+				return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.keycode == KEY_SPACE:

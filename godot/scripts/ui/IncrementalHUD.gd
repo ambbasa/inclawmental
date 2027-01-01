@@ -44,6 +44,11 @@ var _evo_banner_title: Label
 var _evo_banner_desc: Label
 var _evo_banner_timer: float = 0.0
 var _evo_banner_duration: float = 2.75
+var _trophy_inspect_panel: PanelContainer
+var _ti_title: Label
+var _ti_badges: Label
+var _ti_body: Label
+var _ti_set_lbl: Label
 
 # Phase 3: Live Avalanche Combo Meter & Floating Popups
 var _avalanche_panel: PanelContainer
@@ -130,6 +135,7 @@ func _ready() -> void:
 	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.evolution_unlocked.connect(_show_evolution_banner)
+	EventBus.trophy_inspected.connect(_show_trophy_inspect)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
 	EventBus.offline_earnings_ready.connect(_show_offline_modal)
 	_apply_responsive_layout()
@@ -722,6 +728,61 @@ func _build_toast() -> void:
 	_evo_banner_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	eb_vb.add_child(_evo_banner_desc)
 
+	# Interactive 3D Trophy Shelf & Collection Inspection Popup
+	_trophy_inspect_panel = PanelContainer.new()
+	_trophy_inspect_panel.name = "TrophyInspectPopup"
+	_trophy_inspect_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_trophy_inspect_panel.offset_left = -220.0
+	_trophy_inspect_panel.offset_right = 220.0
+	_trophy_inspect_panel.offset_top = -155.0
+	_trophy_inspect_panel.offset_bottom = 155.0
+	_trophy_inspect_panel.visible = false
+	_trophy_inspect_panel.z_index = 25
+	_trophy_inspect_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.96), Color("#fde047"), 14))
+	add_child(_trophy_inspect_panel)
+
+	var ti_vb := VBoxContainer.new()
+	ti_vb.add_theme_constant_override("separation", 8)
+	_trophy_inspect_panel.add_child(ti_vb)
+
+	var ti_head := HBoxContainer.new()
+	ti_vb.add_child(ti_head)
+	var ti_kicker := Label.new()
+	ti_kicker.text = "★ 트로피 상세 정보"
+	ti_kicker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ti_kicker.add_theme_font_size_override("font_size", 13)
+	ti_kicker.add_theme_color_override("font_color", Color("#fcd34d"))
+	ti_head.add_child(ti_kicker)
+	var ti_close := Button.new()
+	ti_close.text = "닫기 [X]"
+	_style_arcade_btn(ti_close, Color("#292524"), Color("#b88e44"), Color("#fef3c7"), 12)
+	ti_close.custom_minimum_size = Vector2(72, 28)
+	ti_close.pressed.connect(close_trophy_inspect)
+	ti_head.add_child(ti_close)
+
+	_ti_title = Label.new()
+	_ti_title.add_theme_font_size_override("font_size", 21)
+	_ti_title.add_theme_color_override("font_color", Color("#fde047"))
+	ti_vb.add_child(_ti_title)
+
+	_ti_badges = Label.new()
+	_ti_badges.add_theme_font_size_override("font_size", 13)
+	_ti_badges.add_theme_color_override("font_color", Color("#bae6fd"))
+	_ti_badges.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ti_vb.add_child(_ti_badges)
+
+	_ti_body = Label.new()
+	_ti_body.add_theme_font_size_override("font_size", 14)
+	_ti_body.add_theme_color_override("font_color", Color("#f5f5f4"))
+	_ti_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ti_vb.add_child(_ti_body)
+
+	_ti_set_lbl = Label.new()
+	_ti_set_lbl.add_theme_font_size_override("font_size", 12)
+	_ti_set_lbl.add_theme_color_override("font_color", Color("#86efac"))
+	_ti_set_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ti_vb.add_child(_ti_set_lbl)
+
 
 func _build_upgrade_modal() -> void:
 	_upgrade_modal = PanelContainer.new()
@@ -1011,6 +1072,53 @@ func _apply_responsive_layout() -> void:
 	_toast_panel.offset_left = -toast_w * 0.5
 	_toast_panel.offset_right = toast_w * 0.5
 	_toast_panel.offset_top = 112.0 if is_portrait else 102.0
+
+
+func is_trophy_inspect_open() -> bool:
+	return _trophy_inspect_panel != null and _trophy_inspect_panel.visible
+
+
+func close_trophy_inspect() -> void:
+	if _trophy_inspect_panel != null:
+		_trophy_inspect_panel.visible = false
+
+
+func _show_trophy_inspect(prize_id: String) -> void:
+	if _trophy_inspect_panel == null:
+		return
+	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, {})
+	if pdef.is_empty():
+		return
+	var rec: Dictionary = IncrementalState.trophy_collection.get(prize_id, {})
+	var tier_id: int = int(pdef.get("tier", 1))
+	var rarity: String = String(pdef.get("rarity", "common"))
+	var rarity_kor: String = "전설" if rarity == "legendary" else ("레어" if rarity == "rare" else "일반")
+	var best_v: String = String(rec.get("best_variant", "normal"))
+	var v_kor: String = "◈ 홀로 (x6.0)" if best_v == "holo" else ("★ 골드 (x3.0)" if best_v == "gold" else "일반 (x1.0)")
+	var v_mult: float = float(PrizeCatalog.VARIANT_MULTS.get(best_v, 1.0))
+	var accent: Color = Color("#c084fc") if best_v == "holo" else (Color("#fde047") if best_v == "gold" else Color("#fef3c7"))
+	var is_displayed: bool = IncrementalState.displayed_trophies.has(prize_id)
+	var count: int = int(rec.get("count", 0))
+	var first_shift: int = int(rec.get("discovered_shift", 1))
+	var eff_cps: float = float(pdef.get("base_cps", 0.5)) * v_mult
+	var base_coins: int = int(roundf(float(pdef.get("base_coins", 10.0))))
+
+	_trophy_inspect_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.96), accent, 14))
+	_ti_title.text = String(pdef.get("name", prize_id))
+	_ti_title.add_theme_color_override("font_color", accent)
+	_ti_badges.text = "[T%d 캐비닛]  ·  [%s 등급]  ·  최고 변이: %s" % [tier_id, rarity_kor, v_kor]
+	var shelf_state: String = "★ 3D 선반 진열 중 (패시브 활성)" if is_displayed else "보관 중 (진열 슬롯 확장 시 자동 배치)"
+	_ti_body.text = (
+		"상태: %s\n" % shelf_state
+		+ "패시브 버프: %s\n" % String(pdef.get("buff_label", "-"))
+		+ "진열 수익(CPS): +%.1f 코인/초 (기본 %.1f × %.1f)\n" % [eff_cps, float(pdef.get("base_cps", 0.5)), v_mult]
+		+ "기본 추출 가치: %d 코인  |  누적 수집: %d회 (교대 #%d 최초 발견)" % [base_coins, count, first_shift]
+	)
+	var set_cnt: int = IncrementalState.get_tier_discovery_count(tier_id)
+	var sdef: Dictionary = PrizeCatalog.TIER_SET_BONUSES.get(tier_id, {})
+	var set_status: String = "★ 5/5 풀세트 달성!" if IncrementalState.has_tier_set_bonus(tier_id) else ("◆ 2/5 중간 보너스 활성" if IncrementalState.has_tier_half_set_bonus(tier_id) else "미달성")
+	_ti_set_lbl.text = "T%d %s 세트 (%d/5 · %s) — %s" % [tier_id, String(sdef.get("name", "")), set_cnt, set_status, String(sdef.get("desc", ""))]
+	_trophy_inspect_panel.visible = true
 
 
 func close_upgrade_modal_for_reveal() -> void:
@@ -1412,7 +1520,21 @@ func _build_collection_panel_contents() -> void:
 				row_lbl.add_theme_color_override("font_color", Color("#78716c"))
 			row_lbl.add_theme_font_size_override("font_size", 13)
 			row_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			sv.add_child(row_lbl)
+			if discovered:
+				var hb_p := HBoxContainer.new()
+				hb_p.add_theme_constant_override("separation", 6)
+				row_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				hb_p.add_child(row_lbl)
+				var btn_info := Button.new()
+				btn_info.text = "상세"
+				_style_arcade_btn(btn_info, Color("#1e293b"), Color("#38bdf8"), Color("#e0f2fe"), 11)
+				btn_info.custom_minimum_size = Vector2(46, 24)
+				var cap_pid: String = pid
+				btn_info.pressed.connect(func(): EventBus.trophy_inspected.emit(cap_pid))
+				hb_p.add_child(btn_info)
+				sv.add_child(hb_p)
+			else:
+				sv.add_child(row_lbl)
 
 
 func _show_shift_summary(summary: Dictionary) -> void:

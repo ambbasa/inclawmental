@@ -8,6 +8,7 @@ extends Node3D
 var _shelf_root: Node3D
 var _slot_mounts: Array[Node3D] = []
 var _figurine_nodes: Array[Node3D] = []
+var _displayed_entries: Array[Dictionary] = []
 var _rot_t: float = 0.0
 
 
@@ -88,6 +89,7 @@ func rebuild_trophies() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	_figurine_nodes.clear()
+	_displayed_entries.clear()
 
 	var displayed: Array[String] = IncrementalState.displayed_trophies
 	for i in range(mini(displayed.size(), _slot_mounts.size())):
@@ -130,6 +132,11 @@ func rebuild_trophies() -> void:
 			inst.scale = Vector3.ONE * 0.30
 			holder.add_child(inst)
 		_figurine_nodes.append(holder)
+		_displayed_entries.append({
+			"prize_id": pid,
+			"holder": holder,
+			"radius": 0.22,
+		})
 
 
 func _apply_variant_tint(node: Node, variant: String) -> void:
@@ -150,3 +157,26 @@ func _apply_variant_tint(node: Node, variant: String) -> void:
 		mi.material_override = mat
 	for ch in node.get_children():
 		_apply_variant_tint(ch, variant)
+
+
+func pick_trophy_from_ray(ray_origin: Vector3, ray_dir: Vector3) -> String:
+	var dir := ray_dir.normalized()
+	if dir.length_squared() < 0.001:
+		return ""
+	var best_pid: String = ""
+	var best_t: float = 1e9
+	for entry in _displayed_entries:
+		var holder: Node3D = entry.get("holder")
+		if not is_instance_valid(holder):
+			continue
+		var center: Vector3 = holder.global_position + Vector3(0.0, 0.16, 0.0)
+		var r: float = float(entry.get("radius", 0.22))
+		var oc: Vector3 = center - ray_origin
+		var t: float = oc.dot(dir)
+		if t <= 0.0 or t >= best_t:
+			continue
+		var perp_sq: float = oc.length_squared() - t * t
+		if perp_sq <= r * r:
+			best_t = t
+			best_pid = String(entry.get("prize_id", ""))
+	return best_pid

@@ -669,6 +669,9 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	assert_true(hud_src.contains("EvolutionRevealBanner") and hud_src.contains("close_upgrade_modal_for_reveal"), "IncrementalHUD includes cinematic evolution reveal banner")
 	var main_src: String = FileAccess.get_file_as_string("res://scripts/Main.gd")
 	assert_true(main_src.contains("_start_evolution_reveal") and main_src.contains("_evo_reveal_timer"), "Main camera supports evolution reveal zoom-in")
+	var shelf_src: String = FileAccess.get_file_as_string("res://scripts/stages/TrophyShelf3D.gd")
+	assert_true(shelf_src.contains("pick_trophy_from_ray") and main_src.contains("pick_trophy_from_ray"), "3D Trophy Shelf ray-pick wired in Main")
+	assert_true(hud_src.contains("TrophyInspectPopup") and hud_src.contains("_show_trophy_inspect"), "IncrementalHUD includes Trophy Inspection Popup")
 
 	# Pillar 2: Heavy Jackpot Vault Ability Gating (#07 / #04)
 	_inc.reset_fresh()
