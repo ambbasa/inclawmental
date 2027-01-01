@@ -731,5 +731,35 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	assert_true(_inc.has_evolution("tesla_arc_claw"), "unlocked_evolutions survives save roundtrip")
 	assert_eq(_inc.vaults_cracked, 2, "vaults_cracked survives save roundtrip")
 
+	# Milestones & Achievements + instant bonus rewards + roundtrip
+	assert_eq(MilestoneData.ORDER.size(), 12, "MilestoneData has 12 milestones")
+	_inc.reset_fresh()
+	var c_before_ms: float = _inc.coins
+	assert_true(_inc.unlock_milestone("first_capture"), "first_capture unlocks cleanly")
+	assert_true(not _inc.unlock_milestone("first_capture"), "duplicate milestone unlock is idempotent")
+	assert_true(_inc.coins >= c_before_ms + 40.0, "first_capture grants +40 coins")
+	_inc.register_clamp_timing("perfect")
+	assert_true(_inc.has_milestone("first_perfect"), "perfect clamp auto-unlocks first_perfect milestone")
+	_inc.start_fever()
+	assert_true(_inc.has_milestone("first_fever"), "start_fever auto-unlocks first_fever milestone")
+	var ms_snap: Dictionary = _inc.to_dict()
+	_inc.reset_fresh()
+	assert_true(not _inc.has_milestone("first_capture"), "reset_fresh clears milestones")
+	_inc.from_dict(ms_snap)
+	assert_true(_inc.has_milestone("first_capture") and _inc.has_milestone("first_perfect") and _inc.has_milestone("first_fever"), "unlocked_milestones survives save roundtrip")
+
+	# ArcadeVirtualJoystick analog vector & deadzone check
+	var vj := ArcadeVirtualJoystick.new()
+	vj.size = Vector2(160, 160)
+	vj._update_from_local_pos(Vector2(82, 80))
+	assert_eq(vj.get_move_vector(), Vector2.ZERO, "ArcadeVirtualJoystick respects center deadzone")
+	vj._update_from_local_pos(Vector2(160, 80))
+	assert_true(vj.get_move_vector().x > 0.95 and absf(vj.get_move_vector().y) < 0.05, "ArcadeVirtualJoystick full right outputs +X")
+	vj._update_from_local_pos(Vector2(160, 0))
+	assert_true(vj.get_move_vector().length() <= 1.001 and vj.get_move_vector().x > 0.5 and vj.get_move_vector().y < -0.5, "ArcadeVirtualJoystick diagonal is normalized <= 1.0")
+	vj.reset_stick()
+	assert_eq(vj.get_move_vector(), Vector2.ZERO, "ArcadeVirtualJoystick reset_stick zeroes vector")
+	vj.free()
+
 	_save.clear_save()
 	return true

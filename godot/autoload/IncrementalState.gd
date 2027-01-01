@@ -85,6 +85,7 @@ var mastery_captures: int = 0
 var best_near_miss_cm: int = 0
 # Pillar 1 (#06 Weapon Evolution) & Pillar 2 (#07/#04 Heavy Vault Ability Gating)
 var unlocked_evolutions: Array[String] = []
+var unlocked_milestones: Array[String] = []
 var vaults_cracked: int = 0
 var vault_token_claimed_tiers: Array[int] = []
 
@@ -139,6 +140,7 @@ func reset_fresh(apply_endowed: bool = false) -> void:
 	mastery_captures = 0
 	best_near_miss_cm = 0
 	unlocked_evolutions.clear()
+	unlocked_milestones.clear()
 	vaults_cracked = 0
 	vault_token_claimed_tiers.clear()
 	pity_counter = ENDOWED_PITY_START if apply_endowed else 0
@@ -291,6 +293,7 @@ func perform_prestige() -> int:
 	_refresh_displayed_trophies()
 	start_new_shift(false)
 
+	unlock_milestone("first_prestige")
 	EventBus.prestige_completed.emit(prestige_count, earned)
 	EventBus.mods_changed.emit()
 	EventBus.cabinet_tier_changed.emit(1)
@@ -466,6 +469,7 @@ func check_and_unlock_evolutions() -> Array[String]:
 				"zoom_punch": 0.042,
 			})
 			EventBus.evolution_unlocked.emit(eid, edef)
+			unlock_milestone("first_evolution")
 			EventBus.toast_requested.emit("★ 크레인 진화 해금! [%s] — %s" % [String(edef["name"]), String(edef["desc"])], Color(String(edef["color"])))
 	return newly_unlocked
 
@@ -560,6 +564,7 @@ func register_clamp_timing(grade: String) -> void:
 		if new_mlv > prev_mlv:
 			var m_txt: String = "퍼펙트 판정 창 +15%" if new_mlv == 1 else "퍼펙트 코인 보너스 1.65x"
 			EventBus.toast_requested.emit("★ 정밀 조준 숙련 Lv.%d 달성! (%s)" % [new_mlv, m_txt], Color("#38bdf8"))
+		unlock_milestone("first_perfect")
 		add_fever_charge(35.0)
 	elif grade == "good":
 		perfect_clamp_active = false
@@ -590,6 +595,7 @@ func start_fever() -> void:
 	EventBus.camera_zoom_punch_requested.emit(-3.0, 0.25)
 	EventBus.toast_requested.emit("★ OVERDRIVE FEVER! 10초간 무제한 인양 · 에너지 무료 · 코인 x1.5!", Color("#fde047"))
 	EventBus.fever_state_changed.emit(true, fever_timer, 100.0)
+	unlock_milestone("first_fever")
 
 
 func tick_fever(delta: float) -> void:
@@ -869,6 +875,7 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		_refresh_displayed_trophies()
 		EventBus.trophy_discovered.emit(prize_id, variant, is_new_trophy)
 
+	_check_capture_milestones(variant)
 	EventBus.resources_changed.emit()
 	EventBus.shift_state_changed.emit()
 
@@ -1161,6 +1168,55 @@ func claim_offline_earnings() -> float:
 	return earned
 
 
+# --- Achievements & Milestones ---
+
+func has_milestone(mid: String) -> bool:
+	return unlocked_milestones.has(mid)
+
+
+func unlock_milestone(mid: String) -> bool:
+	if unlocked_milestones.has(mid):
+		return false
+	var mdef: Dictionary = MilestoneData.get_milestone(mid)
+	if mdef.is_empty():
+		return false
+	unlocked_milestones.append(mid)
+	var rc: float = float(mdef.get("reward_coins", 0))
+	var rs: int = int(mdef.get("reward_scrap", 0))
+	var rt: int = int(mdef.get("reward_tokens", 0))
+	if rc > 0.0:
+		coins += rc
+		lifetime_coins += rc
+		run_coins += rc
+		SaveManager.meta["lifetime_coins"] = lifetime_coins
+	if rs > 0:
+		scrap += rs
+	if rt > 0:
+		golden_tokens += rt
+	AudioManager.play_sfx("cascade_chime", 1.16, -2.0)
+	EventBus.milestone_unlocked.emit(mid, mdef)
+	EventBus.resources_changed.emit()
+	return true
+
+
+func _check_capture_milestones(variant: String) -> void:
+	unlock_milestone("first_capture")
+	if variant == "gold" or variant == "holo":
+		unlock_milestone("first_gold")
+	if variant == "holo":
+		unlock_milestone("first_holo")
+	if consecutive_captures >= 3:
+		unlock_milestone("combo_3")
+	if consecutive_captures >= 5:
+		unlock_milestone("combo_5")
+	if avalanche_count >= 2:
+		unlock_milestone("first_avalanche")
+	if trophy_collection.size() >= 5:
+		unlock_milestone("collection_5")
+	if trophy_collection.size() >= 10:
+		unlock_milestone("collection_10")
+
+
 # --- Serialization ---
 
 func to_dict() -> Dictionary:
@@ -1187,6 +1243,7 @@ func to_dict() -> Dictionary:
 		"mastery_captures": mastery_captures,
 		"best_near_miss_cm": best_near_miss_cm,
 		"unlocked_evolutions": unlocked_evolutions.duplicate(),
+		"unlocked_milestones": unlocked_milestones.duplicate(),
 		"vaults_cracked": vaults_cracked,
 		"vault_token_claimed_tiers": vault_token_claimed_tiers.duplicate(),
 		"last_saved_unix": int(Time.get_unix_time_from_system()),
@@ -1234,6 +1291,12 @@ func from_dict(d: Dictionary) -> void:
 		var ev_s: String = String(ev)
 		if ClawEvolutionData.EVOLUTIONS.has(ev_s) and not unlocked_evolutions.has(ev_s):
 			unlocked_evolutions.append(ev_s)
+	unlocked_milestones.clear()
+	var raw_ms: Array = d.get("unlocked_milestones", [])
+	for ms in raw_ms:
+		var ms_s: String = String(ms)
+		if MilestoneData.MILESTONES.has(ms_s) and not unlocked_milestones.has(ms_s):
+			unlocked_milestones.append(ms_s)
 	pity_counter = clampi(int(d.get("pity_counter", 0)), 0, PITY_THRESHOLD - 1)
 	var raw_syn: String = String(d.get("active_synergy_id", ""))
 	active_synergy_id = raw_syn if SynergyModuleData.MODULES.has(raw_syn) else ""

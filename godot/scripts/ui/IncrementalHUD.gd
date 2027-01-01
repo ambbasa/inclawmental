@@ -31,7 +31,14 @@ var _tier_buttons: Dictionary = {}
 
 var _bottom_root: Control
 var _dpad_panel: Control
+var _joystick: ArcadeVirtualJoystick
 var _action_box: Control
+var _btn_drop: Button
+var _btn_nudge: Button
+var _btn_shake: Button
+var _btn_reroll: Button
+var _drop_btn_mode: String = ""
+var _is_compact_controls: bool = false
 var _virtual_move := Vector2.ZERO
 var _dpad_flags := {"up": false, "down": false, "left": false, "right": false}
 
@@ -44,6 +51,14 @@ var _evo_banner_title: Label
 var _evo_banner_desc: Label
 var _evo_banner_timer: float = 0.0
 var _evo_banner_duration: float = 2.75
+var _ms_toast_panel: PanelContainer
+var _ms_toast_kicker: Label
+var _ms_toast_title: Label
+var _ms_toast_desc: Label
+var _ms_toast_reward: Label
+var _ms_toast_timer: float = 0.0
+var _ms_toast_duration: float = 3.4
+var _ms_queue: Array[Dictionary] = []
 var _trophy_inspect_panel: PanelContainer
 var _ti_title: Label
 var _ti_badges: Label
@@ -147,6 +162,7 @@ func _ready() -> void:
 	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
 	EventBus.evolution_unlocked.connect(_show_evolution_banner)
+	EventBus.milestone_unlocked.connect(_on_milestone_unlocked)
 	EventBus.trophy_inspected.connect(_show_trophy_inspect)
 	EventBus.trophy_hovered.connect(_on_trophy_hovered)
 	EventBus.shift_summary_requested.connect(_show_shift_summary)
@@ -175,6 +191,8 @@ func _process(delta: float) -> void:
 		if _evo_banner_timer <= 0.0:
 			_evo_banner_panel.visible = false
 
+	_step_milestone_toast(real_dt)
+	_update_drop_button_state()
 	_update_onboarding_hint()
 
 	# Update Overdrive Fever Gauge Bar
@@ -572,49 +590,30 @@ func _build_bottom_controls() -> void:
 	_bottom_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bottom_root)
 
-	# Bottom-Left: Touch Virtual D-Pad (works on phone touch & mouse click-hold)
+	# Bottom-Left: 360-degree Analog Virtual Joystick (multi-touch drag & desktop mouse drag)
 	_dpad_panel = Control.new()
+	_dpad_panel.name = "ArcadeVirtualJoystickDock"
 	_dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_dpad_panel.offset_left = 18.0
-	_dpad_panel.offset_right = 210.0
-	_dpad_panel.offset_top = -184.0
-	_dpad_panel.offset_bottom = -4.0
+	_dpad_panel.offset_right = 190.0
+	_dpad_panel.offset_top = -178.0
+	_dpad_panel.offset_bottom = -6.0
 	_dpad_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom_root.add_child(_dpad_panel)
 
-	var dpad_bezel := Panel.new()
-	dpad_bezel.position = Vector2(-4, -2)
-	dpad_bezel.size = Vector2(194, 184)
-	dpad_bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dpad_bezel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.055, 0.038, 0.80), Color("#b88e44"), 28))
-	_dpad_panel.add_child(dpad_bezel)
+	_joystick = ArcadeVirtualJoystick.new()
+	_joystick.name = "ArcadeVirtualJoystick"
+	_joystick.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_joystick.stick_engaged.connect(func():
+		if IncrementalState.auto_claw_enabled:
+			IncrementalState.set_auto_claw_enabled(false)
+	)
+	_joystick.move_changed.connect(func(v: Vector2):
+		_virtual_move = v
+	)
+	_dpad_panel.add_child(_joystick)
 
-	var pad_specs: Array[Dictionary] = [
-		{"key": "up", "lbl": "▲", "pos": Vector2(64, 4)},
-		{"key": "down", "lbl": "▼", "pos": Vector2(64, 120)},
-		{"key": "left", "lbl": "◀", "pos": Vector2(4, 62)},
-		{"key": "right", "lbl": "▶", "pos": Vector2(124, 62)},
-	]
-	for spec in pad_specs:
-		var k: String = String(spec["key"])
-		var b := Button.new()
-		b.text = String(spec["lbl"])
-		b.position = spec["pos"] as Vector2
-		b.size = Vector2(58, 56)
-		_style_arcade_btn(b, Color(0.11, 0.08, 0.06, 0.86), Color("#c89d4c"), Color("#fef3c7"), 22)
-		b.button_down.connect(func():
-			if IncrementalState.auto_claw_enabled:
-				IncrementalState.set_auto_claw_enabled(false)
-			_dpad_flags[k] = true
-			_sync_dpad_vector()
-		)
-		b.button_up.connect(func():
-			_dpad_flags[k] = false
-			_sync_dpad_vector()
-		)
-		_dpad_panel.add_child(b)
-
-	# Bottom-Right: Primary Action Cluster (Drop, Nudge [E], Shake [R], Reroll)
+	# Bottom-Right: Primary Action Cluster (Dynamic Drop/Brake, Nudge [E], Shake [R], Reroll)
 	var right_v := VBoxContainer.new()
 	right_v.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	right_v.offset_left = -320.0
@@ -626,67 +625,100 @@ func _build_bottom_controls() -> void:
 	_action_box = right_v
 
 	var top_acts := HBoxContainer.new()
-	top_acts.add_theme_constant_override("separation", 10)
+	top_acts.add_theme_constant_override("separation", 8)
 	top_acts.alignment = BoxContainer.ALIGNMENT_END
 	right_v.add_child(top_acts)
 
-	var btn_drop := Button.new()
-	btn_drop.text = "집게 내리기 [SPACE]"
-	btn_drop.custom_minimum_size = Vector2(180, 56)
-	_style_arcade_btn(btn_drop, Color("#7c2d12"), Color("#fbbf24"), Color("#fef3c7"), 18)
-	btn_drop.pressed.connect(func():
+	_btn_drop = Button.new()
+	_btn_drop.name = "DropBrakeButton"
+	_btn_drop.text = "집게 내리기 [SPACE]"
+	_btn_drop.custom_minimum_size = Vector2(180, 56)
+	_style_arcade_btn(_btn_drop, Color("#7c2d12"), Color("#fbbf24"), Color("#fef3c7"), 18)
+	_btn_drop.pressed.connect(func():
 		if _claw_stage != null:
 			if IncrementalState.auto_claw_enabled:
 				IncrementalState.set_auto_claw_enabled(false)
 			_claw_stage.trigger_drop(false)
 	)
-	top_acts.add_child(btn_drop)
+	top_acts.add_child(_btn_drop)
 
-	var btn_nudge := Button.new()
-	btn_nudge.text = "툭 치기 [E]"
-	btn_nudge.custom_minimum_size = Vector2(120, 56)
-	_style_arcade_btn(btn_nudge, Color("#164e63"), Color("#38bdf8"), Color("#e0f2fe"), 17)
-	btn_nudge.pressed.connect(func():
+	_btn_nudge = Button.new()
+	_btn_nudge.text = "툭 치기 [E]"
+	_btn_nudge.custom_minimum_size = Vector2(120, 56)
+	_style_arcade_btn(_btn_nudge, Color("#164e63"), Color("#38bdf8"), Color("#e0f2fe"), 17)
+	_btn_nudge.pressed.connect(func():
 		if _claw_stage != null:
 			if IncrementalState.auto_claw_enabled:
 				IncrementalState.set_auto_claw_enabled(false)
 			_claw_stage.trigger_nudge_tap()
 	)
-	top_acts.add_child(btn_nudge)
+	top_acts.add_child(_btn_nudge)
 
 	var sub_acts := HBoxContainer.new()
-	sub_acts.add_theme_constant_override("separation", 10)
+	sub_acts.add_theme_constant_override("separation", 8)
 	sub_acts.alignment = BoxContainer.ALIGNMENT_END
 	right_v.add_child(sub_acts)
 
-	var btn_shake := Button.new()
-	btn_shake.text = "흔들기 [R]"
-	btn_shake.custom_minimum_size = Vector2(145, 44)
-	_style_arcade_btn(btn_shake, Color("#241b14"), Color("#b88e44"), Color("#fde68a"), 15)
-	btn_shake.pressed.connect(func():
+	_btn_shake = Button.new()
+	_btn_shake.text = "흔들기 [R]"
+	_btn_shake.custom_minimum_size = Vector2(145, 44)
+	_style_arcade_btn(_btn_shake, Color("#241b14"), Color("#b88e44"), Color("#fde68a"), 15)
+	_btn_shake.pressed.connect(func():
 		if _claw_stage != null:
 			_claw_stage.trigger_shake()
 	)
-	sub_acts.add_child(btn_shake)
+	sub_acts.add_child(_btn_shake)
 
-	var btn_reroll := Button.new()
-	btn_reroll.text = "통 재배치"
-	btn_reroll.custom_minimum_size = Vector2(145, 44)
-	_style_arcade_btn(btn_reroll, Color("#241b14"), Color("#94a3b8"), Color("#e2e8f0"), 15)
-	btn_reroll.pressed.connect(func():
+	_btn_reroll = Button.new()
+	_btn_reroll.text = "통 재배치"
+	_btn_reroll.custom_minimum_size = Vector2(145, 44)
+	_style_arcade_btn(_btn_reroll, Color("#241b14"), Color("#94a3b8"), Color("#e2e8f0"), 15)
+	_btn_reroll.pressed.connect(func():
 		EventBus.claw_reroll_requested.emit()
 	)
-	sub_acts.add_child(btn_reroll)
+	sub_acts.add_child(_btn_reroll)
 
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed:
 		var kc: int = (event as InputEventKey).keycode
 		if kc in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+			if _joystick != null and _joystick.is_engaged():
+				_joystick.reset_stick()
 			if _dpad_flags["up"] or _dpad_flags["down"] or _dpad_flags["left"] or _dpad_flags["right"]:
 				_dpad_flags["up"] = false; _dpad_flags["down"] = false
 				_dpad_flags["left"] = false; _dpad_flags["right"] = false
 				_sync_dpad_vector()
+
+
+func _update_drop_button_state() -> void:
+	if _btn_drop == null or _claw_stage == null:
+		return
+	var st: int = int(_claw_stage.get("state"))
+	var next_mode: String = "idle"
+	if st == 1: # DESCEND
+		var ts: Dictionary = _claw_stage.get_clamp_timing_state()
+		next_mode = "perfect" if bool(ts.get("in_perfect", false)) else "descend"
+	elif st != 0:
+		next_mode = "busy"
+	var full_key: String = next_mode + ("_c" if _is_compact_controls else "_w")
+	if full_key == _drop_btn_mode:
+		return
+	_drop_btn_mode = full_key
+	var fsz: int = 15 if _is_compact_controls else 18
+	match next_mode:
+		"perfect":
+			_btn_drop.text = "★ 지금 정지!" if _is_compact_controls else "★ 지금 정지! [PERFECT]"
+			_style_arcade_btn(_btn_drop, Color("#b45309"), Color("#fef08a"), Color("#ffffff"), fsz)
+		"descend":
+			_btn_drop.text = "▼ 브레이크!" if _is_compact_controls else "▼ 브레이크! [SPACE]"
+			_style_arcade_btn(_btn_drop, Color("#0e7490"), Color("#67e8f9"), Color("#f0f9ff"), fsz)
+		"busy":
+			_btn_drop.text = "인양 중..."
+			_style_arcade_btn(_btn_drop, Color("#1c1917"), Color("#78716c"), Color("#a8a29e"), fsz)
+		_:
+			_btn_drop.text = "집게 내리기" if _is_compact_controls else "집게 내리기 [SPACE]"
+			_style_arcade_btn(_btn_drop, Color("#7c2d12"), Color("#fbbf24"), Color("#fef3c7"), fsz)
 
 
 func _sync_dpad_vector() -> void:
@@ -710,6 +742,49 @@ func _build_toast() -> void:
 	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast_label.add_theme_font_size_override("font_size", 17)
 	_toast_panel.add_child(_toast_label)
+
+	# Milestone Achievement Toast Banner (queued, non-blocking)
+	_ms_toast_panel = PanelContainer.new()
+	_ms_toast_panel.name = "MilestoneToast"
+	_ms_toast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_ms_toast_panel.offset_top = 104.0
+	_ms_toast_panel.offset_left = -356.0
+	_ms_toast_panel.offset_right = -16.0
+	_ms_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ms_toast_panel.visible = false
+	_ms_toast_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.065, 0.04, 0.96), Color("#fde047"), 12))
+	add_child(_ms_toast_panel)
+
+	var ms_v := VBoxContainer.new()
+	ms_v.add_theme_constant_override("separation", 3)
+	ms_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ms_toast_panel.add_child(ms_v)
+
+	_ms_toast_kicker = Label.new()
+	_ms_toast_kicker.text = "★ 도전과제 달성!"
+	_ms_toast_kicker.add_theme_font_size_override("font_size", 12)
+	_ms_toast_kicker.add_theme_color_override("font_color", Color("#fde047"))
+	_ms_toast_kicker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ms_v.add_child(_ms_toast_kicker)
+
+	_ms_toast_title = Label.new()
+	_ms_toast_title.add_theme_font_size_override("font_size", 17)
+	_ms_toast_title.add_theme_color_override("font_color", Color("#ffffff"))
+	_ms_toast_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ms_v.add_child(_ms_toast_title)
+
+	_ms_toast_desc = Label.new()
+	_ms_toast_desc.add_theme_font_size_override("font_size", 12)
+	_ms_toast_desc.add_theme_color_override("font_color", Color("#e7e5e4"))
+	_ms_toast_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ms_toast_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ms_v.add_child(_ms_toast_desc)
+
+	_ms_toast_reward = Label.new()
+	_ms_toast_reward.add_theme_font_size_override("font_size", 13)
+	_ms_toast_reward.add_theme_color_override("font_color", Color("#86efac"))
+	_ms_toast_reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ms_v.add_child(_ms_toast_reward)
 
 	# Cinematic Evolution Reveal Banner (non-blocking)
 	_evo_banner_panel = PanelContainer.new()
@@ -1258,8 +1333,8 @@ func _show_offline_modal(report: Dictionary) -> void:
 	_offline_claim_btn.text = "★ +%d 코인 수령하기" % earned
 	_offline_modal.visible = true
 
-func _apply_responsive_layout() -> void:
-	var vp: Vector2 = get_viewport().get_visible_rect().size
+func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
+	var vp: Vector2 = override_vp if (override_vp.x > 0.0 and override_vp.y > 0.0) else get_viewport().get_visible_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
 	var is_portrait: bool = vp.y > vp.x
@@ -1295,6 +1370,51 @@ func _apply_responsive_layout() -> void:
 		_onboarding_panel.offset_right = ob_w * 0.5
 		_onboarding_panel.offset_bottom = -205.0 if is_portrait else -142.0
 		_onboarding_panel.offset_top = _onboarding_panel.offset_bottom - (56.0 if is_portrait else 44.0)
+
+	# Mobile/portrait responsive bottom controls (ArcadeVirtualJoystick + Action Cluster)
+	var compact_ctrl: bool = vp.x < 720.0
+	_is_compact_controls = compact_ctrl
+	if _dpad_panel != null:
+		var joy_sz: float = clampf(vp.x * 0.36, 124.0, 148.0) if compact_ctrl else 172.0
+		var joy_l: float = 12.0 if compact_ctrl else 18.0
+		_dpad_panel.offset_left = joy_l
+		_dpad_panel.offset_right = joy_l + joy_sz
+		_dpad_panel.offset_top = -(joy_sz + 6.0)
+		_dpad_panel.offset_bottom = -6.0
+	if _action_box != null:
+		_action_box.offset_left = -222.0 if compact_ctrl else -320.0
+		_action_box.offset_right = -12.0 if compact_ctrl else -18.0
+		_action_box.offset_top = -124.0 if compact_ctrl else -132.0
+		_action_box.offset_bottom = -8.0
+	if _btn_drop != null:
+		_btn_drop.custom_minimum_size = Vector2(128, 54) if compact_ctrl else Vector2(180, 56)
+		_drop_btn_mode = ""
+		_update_drop_button_state()
+	if _btn_nudge != null:
+		_btn_nudge.custom_minimum_size = Vector2(80, 54) if compact_ctrl else Vector2(120, 56)
+		_btn_nudge.text = "툭 치기" if compact_ctrl else "툭 치기 [E]"
+		_style_arcade_btn(_btn_nudge, Color("#164e63"), Color("#38bdf8"), Color("#e0f2fe"), 14 if compact_ctrl else 17)
+	if _btn_shake != null:
+		_btn_shake.custom_minimum_size = Vector2(104, 42) if compact_ctrl else Vector2(145, 44)
+		_btn_shake.text = "흔들기" if compact_ctrl else "흔들기 [R]"
+		_style_arcade_btn(_btn_shake, Color("#241b14"), Color("#b88e44"), Color("#fde68a"), 13 if compact_ctrl else 15)
+	if _btn_reroll != null:
+		_btn_reroll.custom_minimum_size = Vector2(104, 42) if compact_ctrl else Vector2(145, 44)
+		_btn_reroll.text = "재배치" if compact_ctrl else "통 재배치"
+		_style_arcade_btn(_btn_reroll, Color("#241b14"), Color("#94a3b8"), Color("#e2e8f0"), 13 if compact_ctrl else 15)
+
+	if _ms_toast_panel != null:
+		if is_portrait:
+			var mw: float = minf(vp.x - 28.0, 360.0)
+			_ms_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+			_ms_toast_panel.offset_left = -mw * 0.5
+			_ms_toast_panel.offset_right = mw * 0.5
+			_ms_toast_panel.offset_top = 154.0
+		else:
+			_ms_toast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			_ms_toast_panel.offset_left = -356.0
+			_ms_toast_panel.offset_right = -16.0
+			_ms_toast_panel.offset_top = 104.0
 
 
 func is_settings_open() -> bool:
@@ -1812,6 +1932,32 @@ func _build_collection_panel_contents() -> void:
 	evo_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mv.add_child(evo_box)
 
+	# 1.7) Achievements & Milestones Card (12 Milestones with instant bonus rewards)
+	var ms_card := PanelContainer.new()
+	ms_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.11, 0.085, 0.055, 0.94), Color("#f59e0b"), 8))
+	_upgrade_list_box.add_child(ms_card)
+	var msv := VBoxContainer.new()
+	msv.add_theme_constant_override("separation", 4)
+	ms_card.add_child(msv)
+	var ms_hdr := Label.new()
+	ms_hdr.text = "★ 도전과제 · 마일스톤 (%d / %d 달성)" % [IncrementalState.unlocked_milestones.size(), MilestoneData.ORDER.size()]
+	ms_hdr.add_theme_font_size_override("font_size", 14)
+	ms_hdr.add_theme_color_override("font_color", Color("#fde047"))
+	msv.add_child(ms_hdr)
+	var ms_lines: Array[String] = []
+	for mid in MilestoneData.get_all_ids():
+		var md: Dictionary = MilestoneData.get_milestone(mid)
+		var done: bool = IncrementalState.has_milestone(mid)
+		var tag: String = "[★ 달성]" if done else "[미달성]"
+		var rtxt: String = MilestoneData.format_reward_text(md)
+		ms_lines.append("  %s %s — %s (%s)" % [tag, String(md["title"]), String(md["desc"]), rtxt])
+	var ms_body := Label.new()
+	ms_body.text = "\n".join(ms_lines)
+	ms_body.add_theme_font_size_override("font_size", 12)
+	ms_body.add_theme_color_override("font_color", Color("#fef3c7"))
+	ms_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msv.add_child(ms_body)
+
 	# 2) Tier 2/5 + 5/5 Set Bonus Cards + Prize Lists by Tier (#08, #19)
 	var half_descs: Dictionary = {
 		1: "2/5 중간 보너스: 인양력 +6%",
@@ -1997,6 +2143,50 @@ func _show_toast(msg: String, accent: Color) -> void:
 	_toast_label.add_theme_color_override("font_color", accent)
 	_toast_panel.visible = true
 	_toast_timer = 2.6
+
+
+func _on_milestone_unlocked(_mid: String, mdef: Dictionary) -> void:
+	_ms_queue.append(mdef)
+	if _ms_toast_timer <= 0.0:
+		_pop_next_milestone_toast()
+	if _upgrade_modal != null and _upgrade_modal.visible and _selected_cat == "collection":
+		_rebuild_upgrade_list()
+
+
+func _pop_next_milestone_toast() -> void:
+	if _ms_toast_panel == null or _ms_queue.is_empty():
+		return
+	var mdef: Dictionary = _ms_queue.pop_front()
+	var accent_col := Color(String(mdef.get("accent", "#fde047")))
+	var icon_s: String = String(mdef.get("icon", "★"))
+	_ms_toast_kicker.text = "%s 도전과제 달성! (%d/%d)" % [icon_s, IncrementalState.unlocked_milestones.size(), MilestoneData.ORDER.size()]
+	_ms_toast_kicker.add_theme_color_override("font_color", accent_col)
+	_ms_toast_title.text = String(mdef.get("title", ""))
+	_ms_toast_desc.text = String(mdef.get("desc", ""))
+	var r_txt: String = MilestoneData.format_reward_text(mdef)
+	_ms_toast_reward.text = "보상 지급: " + r_txt if r_txt != "" else ""
+	_ms_toast_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.065, 0.04, 0.96), accent_col, 12))
+	_ms_toast_panel.visible = true
+	_ms_toast_panel.modulate.a = 0.0
+	_ms_toast_timer = _ms_toast_duration
+
+
+func _step_milestone_toast(real_dt: float) -> void:
+	if _ms_toast_panel == null:
+		return
+	if _ms_toast_timer > 0.0:
+		_ms_toast_timer = maxf(0.0, _ms_toast_timer - real_dt)
+		var elapsed: float = _ms_toast_duration - _ms_toast_timer
+		var alpha: float = 1.0
+		if elapsed < 0.20:
+			alpha = clampf(elapsed / 0.20, 0.0, 1.0)
+		elif _ms_toast_timer < 0.45:
+			alpha = clampf(_ms_toast_timer / 0.45, 0.0, 1.0)
+		_ms_toast_panel.modulate.a = alpha
+		if _ms_toast_timer <= 0.0:
+			_ms_toast_panel.visible = false
+			if not _ms_queue.is_empty():
+				_pop_next_milestone_toast()
 
 
 func _refresh_hud() -> void:
