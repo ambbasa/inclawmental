@@ -7,7 +7,6 @@ var rng := RandomNumberGenerator.new()
 # Currencies
 var coins: float = 0.0
 var scrap: int = 0
-var coils: int = 0
 var lifetime_coins: float = 0.0
 var run_coins: float = 0.0
 
@@ -107,7 +106,6 @@ func _ready() -> void:
 func reset_fresh(apply_endowed: bool = false) -> void:
 	coins = 0.0
 	scrap = 0
-	coils = 0
 	lifetime_coins = 0.0
 	run_coins = 0.0
 	golden_tokens = 0
@@ -329,7 +327,6 @@ func perform_prestige() -> int:
 	var start_bonus: float = float(get_prestige_level("prestige_titan_winch")) * 40.0
 	coins = start_bonus
 	scrap = 0
-	coils = 0
 	run_coins = 0.0
 	shift_number = 1
 	current_tier = 1
@@ -571,7 +568,6 @@ func on_vault_extracted(tier_id: int = -1) -> Dictionary:
 		"variant": "gold",
 		"coins": bonus_coins,
 		"scrap": bonus_scrap,
-		"coils": 0,
 		"tokens": bonus_tokens,
 		"is_vault": true,
 		"avalanche_count": 1,
@@ -858,13 +854,11 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		if active_synergy_id == "scrap_furnace":
 			earned_scrap *= 2
 
-	var earned_coils: int = int(tdef.get("coil_yield", 0)) if shell_key in ["capsule_metal_hex", "capsule_tumbler", "gold_bullion"] else 0
 
 	coins += earned_coins
 	lifetime_coins += earned_coins
 	run_coins += earned_coins
 	scrap += earned_scrap
-	coils += earned_coils
 	shift_coins_earned += earned_coins
 	shift_scrap_earned += earned_scrap
 	shift_captures += 1
@@ -935,7 +929,6 @@ func on_capsule_extracted(prize_id: String, shell_key: String, capsule_mass: flo
 		"variant": variant,
 		"coins": earned_coins,
 		"scrap": earned_scrap,
-		"coils": earned_coils,
 		"mass": capsule_mass,
 		"is_new_trophy": is_new_trophy,
 		"upgraded_variant": upgraded_variant,
@@ -1272,7 +1265,6 @@ func to_dict() -> Dictionary:
 	return {
 		"coins": coins,
 		"scrap": scrap,
-		"coils": coils,
 		"lifetime_coins": lifetime_coins,
 		"run_coins": run_coins,
 		"golden_tokens": golden_tokens,
@@ -1302,7 +1294,6 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	coins = float(d.get("coins", 0.0))
 	scrap = int(d.get("scrap", 0))
-	coils = int(d.get("coils", 0))
 	lifetime_coins = float(d.get("lifetime_coins", 0.0))
 	run_coins = float(d.get("run_coins", lifetime_coins))
 	golden_tokens = int(d.get("golden_tokens", 0))

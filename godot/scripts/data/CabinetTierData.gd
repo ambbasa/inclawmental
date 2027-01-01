@@ -26,7 +26,6 @@ const TIERS: Dictionary = {
 			"capsule_tumbler": 0.0,
 		},
 		"scrap_yield": 0,
-		"coil_yield": 0,
 		"recommended_capacity_kg": 0.8,
 	},
 	2: {
@@ -50,7 +49,6 @@ const TIERS: Dictionary = {
 			"capsule_tumbler": 0.11,
 		},
 		"scrap_yield": 2,
-		"coil_yield": 0,
 		"recommended_capacity_kg": 2.0,
 	},
 	3: {
@@ -74,7 +72,6 @@ const TIERS: Dictionary = {
 			"capsule_tumbler": 0.22,
 		},
 		"scrap_yield": 5,
-		"coil_yield": 2,
 		"recommended_capacity_kg": 3.8,
 	},
 }

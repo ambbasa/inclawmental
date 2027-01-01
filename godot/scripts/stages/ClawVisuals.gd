@@ -791,7 +791,24 @@ func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:
 	inst.position = pos
 	inst.scale = scl
 	_strip_glb_shadows(inst)
+	_apply_inclawmental_marquee(inst)
 	_stage.add_child(inst)
+
+
+func _apply_inclawmental_marquee(node: Node) -> void:
+	if node is MeshInstance3D and node.name == "MarqueeFrontFace":
+		var tex: Texture2D = load("res://assets/stage_modular/claw_cabinet_blueprint_10.jpg") as Texture2D
+		if tex != null:
+			var mat := StandardMaterial3D.new()
+			mat.albedo_texture = tex
+			mat.roughness = 0.22
+			mat.metallic = 0.06
+			mat.emission_enabled = true
+			mat.emission_texture = tex
+			mat.emission_energy_multiplier = 0.55
+			(node as MeshInstance3D).material_override = mat
+	for c in node.get_children():
+		_apply_inclawmental_marquee(c)
 
 
 func _strip_glb_shadows(node: Node) -> void:

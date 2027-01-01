@@ -213,12 +213,12 @@ func _process(delta: float) -> void:
 			var warn: bool = rem <= IncrementalState.FEVER_WARNING_SEC
 			var pulse: bool = warn and (int(Time.get_ticks_msec() / 180) % 2 == 0)
 			if warn:
-				_fever_lbl.text = "★ OVERDRIVE 종료 임박! %.1fs (무제한 인양 · 에너지 무료 · 코인 x2)" % rem
+				_fever_lbl.text = "★ OVERDRIVE 종료 임박! %.1fs (무제한 인양 · 에너지 무료 · 코인 x1.5)" % rem
 				_fever_lbl.add_theme_color_override("font_color", Color("#fca5a5") if pulse else Color("#fde047"))
 				if _fever_fill_sb != null:
 					_fever_fill_sb.bg_color = Color("#ef4444") if pulse else Color("#f59e0b")
 			else:
-				_fever_lbl.text = "★ OVERDRIVE FEVER! %.1fs — 무제한 인양 · 에너지 무료 · 코인 x2" % rem
+				_fever_lbl.text = "★ OVERDRIVE FEVER! %.1fs — 무제한 인양 · 에너지 무료 · 코인 x1.5" % rem
 				_fever_lbl.add_theme_color_override("font_color", Color("#fde047"))
 				if _fever_fill_sb != null:
 					_fever_fill_sb.bg_color = Color("#f59e0b")
@@ -1697,7 +1697,7 @@ func _update_onboarding_hint() -> void:
 	_onboarding_panel.visible = true
 	var is_desc: bool = (_claw_stage != null and _claw_stage.state == ClawStage.ClawState.DESCEND)
 	if is_desc:
-		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 [SPACE] 한 번 더 → PERFECT 2배 악력 + 코인 x2!"
+		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 [SPACE] 한 번 더 → PERFECT 2배 악력 + 코인 x%.2f!" % IncrementalState.get_perfect_coin_mult()
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#fde047"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.16, 0.11, 0.04, 0.94), Color("#fde047"), 10))
 	elif drops_done == 0:

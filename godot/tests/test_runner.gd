@@ -31,6 +31,7 @@ func _initialize() -> void:
 		"test_phase3_prestige_and_specialty_shells",
 		"test_contact_based_perfect_window",
 		"test_rubber_grip_and_low_voltage_and_auto_ai",
+		"test_branding_and_cleanup_contracts",
 		"test_30_shift_progression_simulation",
 	]:
 		var ok: Variant = await call(t)
@@ -239,6 +240,15 @@ func test_rubber_grip_and_low_voltage_and_auto_ai() -> bool:
 
 	main.queue_free()
 	await process_frame
+	return true
+
+
+func test_branding_and_cleanup_contracts() -> bool:
+	var cfg_txt: String = FileAccess.get_file_as_string("res://export_presets.cfg")
+	assert_true(not cfg_txt.to_lower().contains("clawmancer"), "export_presets.cfg has no clawmancer branding")
+	assert_true(cfg_txt.contains("com.ambbasa.inclawmental"), "Android package name updated to com.ambbasa.inclawmental")
+	assert_true(not ("coils" in _inc), "unused coils currency removed from IncrementalState")
+	assert_true(absf(_inc.get_perfect_coin_mult() - 1.45) < 0.01, "base PERFECT coin mult is 1.45x")
 	return true
 
 
