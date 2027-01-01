@@ -628,8 +628,8 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				slip_scale *= (0.88 if hook_lv == 1 else 0.78)
 			var rubber_lv_s := IncrementalState.get_mod_level("rubber_tip")
 			if rubber_lv_s >= 1:
-				var rubber_per_lv := 0.18 if pkey == "capsule_tumbler" else 0.11
-				slip_scale *= maxf(0.46, 1.0 - float(rubber_lv_s) * rubber_per_lv)
+				var rubber_per_lv := 0.18 if pkey == "capsule_tumbler" else 0.08
+				slip_scale *= maxf(0.55, 1.0 - float(rubber_lv_s) * rubber_per_lv)
 			var laser_lv_s := IncrementalState.get_mod_level("precision_laser")
 			if laser_lv_s >= 1:
 				slip_scale *= maxf(0.84, 1.0 - float(laser_lv_s) * 0.05)
@@ -639,12 +639,13 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				slip_scale *= maxf(0.46, 1.0 - float(mag_lv_s) * 0.18)
 			var is_hard_cap := pkey in ["capsule_metal_hex", "capsule_tumbler"]
 			var metal_floor := 0.50 if (mag_lv_s >= 1 and prongs.size() <= 3) else 0.68
-			var min_slip_floor := (metal_floor if pkey == "capsule_metal_hex" else (0.54 if pkey == "capsule_tumbler" else 0.42)) * act_slip_mult
+			var base_floor := metal_floor if pkey == "capsule_metal_hex" else (0.54 if pkey == "capsule_tumbler" else 0.42)
+			var min_slip_floor := maxf(0.28, base_floor - float(rubber_lv_s) * 0.04) * act_slip_mult
 			slip_scale = maxf(min_slip_floor, slip_scale)
 			var is_low_v := _stage.has_method("is_voltage_low") and bool(_stage.call("is_voltage_low"))
 			var ecc := maxf(xz_dist, float(entry.get("_lift_ecc", xz_dist)))
 			var is_tumbler := pkey == "capsule_tumbler"
-			var full_contacts := maxi(3, prongs.size())
+			var full_contacts := 3
 			if ecc <= 0.045 and contacts >= full_contacts and not is_low_v:
 				var perf_pull := 7.5 if t_grade == "perfect" else 0.0
 				var grip_pull := float(grip_lv) * 2.0
@@ -660,14 +661,7 @@ func step_cradle_grip(delta: float, active_carry_state: bool, lifting_or_chute: 
 				var slip_dir := out_xz.normalized() if out_xz.length_squared() > 0.0001 else Vector3.ZERO
 				b.apply_central_force(Vector3(slip_dir.x * slip_pull * 0.42, -slip_pull, slip_dir.z * slip_pull * 0.42))
 				if prongs.size() >= 4 and lifting_or_chute:
-					# 4-prong outward pry-load scales with capsule type and aim eccentricity so 4-prong still requires aim/timing
-					var pry := 0.0
-					if pkey == "capsule_metal_hex":
-						pry = ((0.32 if t_grade == "perfect" else 0.36) + ecc * 18.0) * act_slip_mult
-					elif pkey == "capsule_tumbler":
-						pry = ((0.18 if t_grade == "perfect" else 0.22) + ecc * 14.0) * act_slip_mult
-					else:
-						pry = ((0.34 if t_grade == "perfect" else 0.40) + ecc * 26.0) * act_slip_mult
+					var pry := ((0.06 if t_grade == "perfect" else 0.10) + ecc * 5.0) * act_slip_mult
 					for pr_i in prongs:
 						if is_instance_valid(pr_i):
 							var rad_v := Vector3(pr_i.global_position.x - claw_hub.global_position.x, 0.0, pr_i.global_position.z - claw_hub.global_position.z)

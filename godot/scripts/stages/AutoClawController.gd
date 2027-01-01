@@ -34,16 +34,17 @@ func _physics_process(delta: float) -> void:
 		_claw_stage.input_move = Vector2.ZERO
 		if not _auto_braked_this_drop:
 			var ai_lv: int = IncrementalState.get_upgrade_level("auto_claw_ai")
-			if ai_lv >= 1:
+			if ai_lv >= 2:
 				var ts: Dictionary = _claw_stage.get_clamp_timing_state()
 				if bool(ts.get("valid", false)):
 					var dy: float = float(ts.get("dy", 9.0))
 					var should_brake: bool = false
-					if ai_lv >= 3 and bool(ts.get("in_perfect", false)):
-						should_brake = true
-					elif ai_lv == 2 and (bool(ts.get("in_perfect", false)) or (bool(ts.get("in_good", false)) and dy <= 0.05)):
-						should_brake = true
-					elif ai_lv == 1 and bool(ts.get("in_good", false)) and dy <= 0.095:
+					if ai_lv >= 3:
+						var hub_vy: float = _claw_stage.physics_rig.claw_hub.linear_velocity.y if (_claw_stage.physics_rig != null and _claw_stage.physics_rig.claw_hub != null) else -1.0
+						var stalled_in_good: bool = _claw_stage.state_timer >= 0.35 and hub_vy > -0.25 and bool(ts.get("in_good", false)) and dy <= 0.10
+						if bool(ts.get("in_perfect", false)) or stalled_in_good:
+							should_brake = true
+					elif ai_lv == 2 and bool(ts.get("in_good", false)) and dy <= 0.13:
 						should_brake = true
 					if should_brake:
 						_auto_braked_this_drop = true

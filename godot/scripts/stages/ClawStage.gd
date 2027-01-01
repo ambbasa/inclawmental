@@ -723,12 +723,12 @@ func _step_claw_state(delta: float) -> void:
 	# Conserve solenoid torque across prong count (4-prong splits motor torque across 4 fingers,
 	# with realistic holding-voltage droop so even Max-mod caps at ~85-90% instead of 100% vise-lock)
 	var prong_n := maxi(3, physics_rig.prongs.size()) if physics_rig != null else 3
-	var prong_tq_share := 3.0 / float(prong_n)
+	var prong_tq_share := 0.92 if prong_n >= 4 else 1.0
 	if grip_mult <= 1.1:
 		vr1_torque *= prong_tq_share
 	var vr2_torque := vr1_torque * vr2_ratio * _drop_vr2_jitter
 	if grip_mult <= 1.1:
-		var vr2_cap := 1.67 if prong_n >= 4 else 3.55
+		var vr2_cap := 3.45 if prong_n >= 4 else 3.55
 		vr2_torque = minf(vr2_torque, vr2_cap)
 	_motor_sfx_cd = maxf(0.0, _motor_sfx_cd - delta)
 	state_timer += delta
