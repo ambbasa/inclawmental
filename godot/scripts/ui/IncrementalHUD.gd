@@ -75,6 +75,8 @@ var _lbl_set_bgm: Label
 var _lbl_set_sfx: Label
 var _btn_set_flash: Button
 var _btn_set_reset: Button
+var _le_save_code: LineEdit
+var _lbl_set_stats: Label
 var _reset_confirm_armed: bool = false
 
 # Phase 3: Live Avalanche Combo Meter & Floating Popups
@@ -935,10 +937,10 @@ func _build_toast() -> void:
 	_settings_modal = PanelContainer.new()
 	_settings_modal.name = "SettingsModal"
 	_settings_modal.set_anchors_preset(Control.PRESET_CENTER)
-	_settings_modal.offset_left = -220.0
-	_settings_modal.offset_right = 220.0
-	_settings_modal.offset_top = -185.0
-	_settings_modal.offset_bottom = 185.0
+	_settings_modal.offset_left = -245.0
+	_settings_modal.offset_right = 245.0
+	_settings_modal.offset_top = -255.0
+	_settings_modal.offset_bottom = 255.0
 	_settings_modal.visible = false
 	_settings_modal.z_index = 28
 	_settings_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.97), Color("#c89d4c"), 14))
@@ -1068,6 +1070,60 @@ func _build_toast() -> void:
 		_refresh_settings_modal()
 	)
 	r_fl.add_child(_btn_set_flash)
+
+	# Career Stats Summary box
+	var stats_box := PanelContainer.new()
+	stats_box.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.11, 0.085, 0.06, 0.92), Color("#854d0e"), 8))
+	svb.add_child(stats_box)
+	_lbl_set_stats = Label.new()
+	_lbl_set_stats.add_theme_font_size_override("font_size", 12)
+	_lbl_set_stats.add_theme_color_override("font_color", Color("#fef3c7"))
+	_lbl_set_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats_box.add_child(_lbl_set_stats)
+
+	# Save Code Export / Import (PC <-> Mobile transfer & backup)
+	var sc_lbl := Label.new()
+	sc_lbl.text = "◆ 세이브 코드 백업 / 복원 (PC · 모바일 이동)"
+	sc_lbl.add_theme_font_size_override("font_size", 13)
+	sc_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+	svb.add_child(sc_lbl)
+
+	_le_save_code = LineEdit.new()
+	_le_save_code.name = "SaveCodeInput"
+	_le_save_code.placeholder_text = "INCLAW1:... 세이브 코드 붙여넣기"
+	_le_save_code.custom_minimum_size = Vector2(0, 32)
+	_le_save_code.add_theme_font_size_override("font_size", 12)
+	_le_save_code.add_theme_color_override("font_color", Color("#fef3c7"))
+	_le_save_code.add_theme_stylebox_override("normal", _make_brass_panel(Color(0.05, 0.04, 0.03, 0.95), Color("#a16207"), 6))
+	svb.add_child(_le_save_code)
+
+	var sc_row := HBoxContainer.new()
+	sc_row.add_theme_constant_override("separation", 8)
+	svb.add_child(sc_row)
+
+	var btn_exp := Button.new()
+	btn_exp.text = "코드 복사 (백업)"
+	btn_exp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_exp.custom_minimum_size = Vector2(0, 32)
+	_style_arcade_btn(btn_exp, Color("#1e3a5f"), Color("#38bdf8"), Color("#e0f2fe"), 13)
+	btn_exp.pressed.connect(_on_export_save_code_pressed)
+	sc_row.add_child(btn_exp)
+
+	var btn_imp := Button.new()
+	btn_imp.text = "코드 불러오기"
+	btn_imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_imp.custom_minimum_size = Vector2(0, 32)
+	_style_arcade_btn(btn_imp, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 13)
+	btn_imp.pressed.connect(_on_import_save_code_pressed)
+	sc_row.add_child(btn_imp)
+
+	# Hotkey Quick Guide
+	var hk_lbl := Label.new()
+	hk_lbl.text = "단축키: [WASD/방향키] 이동 · [SPACE] 내리기/브레이크 · [E] 툭 치기 · [R] 흔들기\n[V] 시점 · [U] 개조 · [P] 확장 · [M] 음소거 · [ESC] 닫기"
+	hk_lbl.add_theme_font_size_override("font_size", 11)
+	hk_lbl.add_theme_color_override("font_color", Color("#a8a29e"))
+	hk_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	svb.add_child(hk_lbl)
 
 	# 2-Step Safe Save Reset button
 	_btn_set_reset = Button.new()
@@ -1403,6 +1459,14 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_btn_reroll.text = "재배치" if compact_ctrl else "통 재배치"
 		_style_arcade_btn(_btn_reroll, Color("#241b14"), Color("#94a3b8"), Color("#e2e8f0"), 13 if compact_ctrl else 15)
 
+	if _settings_modal != null:
+		var sw: float = minf(vp.x - 24.0, 490.0)
+		var sh: float = minf(vp.y - 100.0, 520.0)
+		_settings_modal.offset_left = -sw * 0.5
+		_settings_modal.offset_right = sw * 0.5
+		_settings_modal.offset_top = -sh * 0.5
+		_settings_modal.offset_bottom = sh * 0.5
+
 	if _ms_toast_panel != null:
 		if is_portrait:
 			var mw: float = minf(vp.x - 28.0, 360.0)
@@ -1451,6 +1515,18 @@ func _refresh_settings_modal() -> void:
 		var rf: bool = SaveManager.get_reduce_flashing()
 		_btn_set_flash.text = "완화 ON" if rf else "기본 (강함)"
 		_style_arcade_btn(_btn_set_flash, Color("#0c4a6e") if rf else Color("#241b14"), Color("#38bdf8") if rf else Color("#b88e44"), Color("#e0f2fe") if rf else Color("#fef3c7"), 13)
+	if _lbl_set_stats != null:
+		var total_caps: int = int(SaveManager.meta.get("total_captures", IncrementalState.mastery_captures))
+		_lbl_set_stats.text = "◆ 플레이 기록: 누적 %d 코인 · 총 인양 %d회 · 환생 %d회\n도감 %d/%d · 도전과제 %d/%d · 진화 %d/3" % [
+			int(IncrementalState.lifetime_coins),
+			total_caps,
+			IncrementalState.prestige_count,
+			IncrementalState.trophy_collection.size(),
+			PrizeCatalog.PRIZES.size(),
+			IncrementalState.unlocked_milestones.size(),
+			MilestoneData.ORDER.size(),
+			IncrementalState.unlocked_evolutions.size(),
+		]
 	if _btn_set_reset != null:
 		if _reset_confirm_armed:
 			_btn_set_reset.text = "★ 정말 모든 세이브를 삭제할까요? [한 번 더 클릭]"
@@ -1458,6 +1534,36 @@ func _refresh_settings_modal() -> void:
 		else:
 			_btn_set_reset.text = "세이브 초기화 (새 게임)"
 			_style_arcade_btn(_btn_set_reset, Color("#3f1212"), Color("#f87171"), Color("#fecaca"), 13)
+
+
+func _on_export_save_code_pressed() -> void:
+	var code: String = SaveManager.export_save_code(IncrementalState.to_dict())
+	if _le_save_code != null:
+		_le_save_code.text = code
+		_le_save_code.select_all()
+	DisplayServer.clipboard_set(code)
+	AudioManager.play_sfx("ui_brass_click", 1.15, -4.0)
+	_show_toast("★ 세이브 코드가 클립보드에 복사되었습니다!", Color("#38bdf8"))
+
+
+func _on_import_save_code_pressed() -> void:
+	if _le_save_code == null:
+		return
+	var res: Dictionary = SaveManager.import_save_code(_le_save_code.text)
+	if not bool(res.get("ok", false)):
+		AudioManager.play_sfx("tilt_alarm", 0.95, -5.0)
+		_show_toast("복원 실패: " + String(res.get("error", "잘못된 코드")), Color("#f87171"))
+		return
+	IncrementalState.from_dict(res["state"] as Dictionary)
+	AudioManager.apply_volume_settings()
+	EventBus.mods_changed.emit()
+	EventBus.cabinet_tier_changed.emit(IncrementalState.current_tier)
+	EventBus.resources_changed.emit()
+	EventBus.shift_state_changed.emit()
+	_refresh_settings_modal()
+	_refresh_hud()
+	AudioManager.play_sfx("jackpot", 1.08, -2.0)
+	_show_toast("★ 세이브 코드 복원 완료!", Color("#4ade80"))
 
 
 func _on_settings_reset_pressed() -> void:

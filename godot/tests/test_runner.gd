@@ -761,5 +761,21 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	assert_eq(vj.get_move_vector(), Vector2.ZERO, "ArcadeVirtualJoystick reset_stick zeroes vector")
 	vj.free()
 
+	# Save Code Export/Import (Base64 + checksum validation)
+	_inc.reset_fresh()
+	_inc.coins = 777.0
+	_inc.unlock_milestone("first_capture")
+	var exp_code: String = _save.export_save_code(_inc.to_dict())
+	assert_true(exp_code.begins_with("INCLAW1:"), "export_save_code starts with INCLAW1:")
+	var bad_prefix: Dictionary = _save.import_save_code("INVALID:1234:abcd")
+	assert_true(not bool(bad_prefix.get("ok", false)), "import_save_code rejects bad prefix")
+	var bad_chk: Dictionary = _save.import_save_code("INCLAW1:00000000:" + exp_code.split(":", false, 2)[2])
+	assert_true(not bool(bad_chk.get("ok", false)), "import_save_code rejects tampered checksum")
+	_inc.reset_fresh()
+	var ok_imp: Dictionary = _save.import_save_code(exp_code)
+	assert_true(bool(ok_imp.get("ok", false)), "import_save_code succeeds on valid exported code")
+	_inc.from_dict(ok_imp["state"] as Dictionary)
+	assert_true(_inc.coins >= 817.0 and _inc.has_milestone("first_capture"), "imported save restores coins & milestones")
+
 	_save.clear_save()
 	return true
