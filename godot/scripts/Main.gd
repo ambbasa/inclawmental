@@ -259,8 +259,8 @@ func _build_viewport_and_world() -> void:
 	world_layer.layer = 0
 	add_child(world_layer)
 
-	_bg_portrait_tex = load("res://assets/textures/bg_restore_3_portrait_1080x2340.webp") as Texture2D
-	_bg_landscape_tex = load("res://assets/textures/bg_restore_3_landscape_2560x1440.webp") as Texture2D
+	_bg_portrait_tex = load("res://assets/textures/bg_stage_portrait_1080x1920.jpg") as Texture2D
+	_bg_landscape_tex = load("res://assets/textures/bg_stage_landscape_2560x1440.jpg") as Texture2D
 
 	_backdrop_rect = TextureRect.new()
 	_backdrop_rect.name = "ArcadeBackdrop"

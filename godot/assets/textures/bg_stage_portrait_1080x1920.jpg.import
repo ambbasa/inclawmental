@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs5rmlm7j56wk"
-path="res://.godot/imported/bg_restore_3_landscape_2560x1440.webp-864ab2dd879c42f72251e6133b8001cd.ctex"
+uid="uid://bqoq51cq7hfpk"
+path="res://.godot/imported/bg_stage_portrait_1080x1920.jpg-062ab5c29c69972ce8a5d4fe793a1b62.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/bg_restore_3_landscape_2560x1440.webp"
-dest_files=["res://.godot/imported/bg_restore_3_landscape_2560x1440.webp-864ab2dd879c42f72251e6133b8001cd.ctex"]
+source_file="res://assets/textures/bg_stage_portrait_1080x1920.jpg"
+dest_files=["res://.godot/imported/bg_stage_portrait_1080x1920.jpg-062ab5c29c69972ce8a5d4fe793a1b62.ctex"]
 
 [params]
 
