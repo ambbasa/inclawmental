@@ -29,6 +29,7 @@ func _initialize() -> void:
 		"test_tier_unlock_and_save_roundtrip",
 		"test_phase2_stack_nudge_and_avalanche",
 		"test_phase3_prestige_and_specialty_shells",
+		"test_contact_based_perfect_window",
 		"test_30_shift_progression_simulation",
 	]:
 		var ok: Variant = await call(t)
@@ -165,6 +166,33 @@ func test_tier_unlock_and_save_roundtrip() -> bool:
 	assert_eq(_inc.current_tier, 2, "restored T2 from save dict")
 	assert_true(_inc.is_tier_unlocked(2), "T2 remains unlocked after restore")
 	_save.clear_save()
+	return true
+
+
+func test_contact_based_perfect_window() -> bool:
+	var main: Node = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var stage = main.get("claw_stage")
+	_inc.reset_fresh(true)
+	var caps: Array = stage.spawner.get_capsules()
+	assert_true(caps.size() > 0, "capsules spawned for perfect window check")
+	var sample: Dictionary = caps[0]
+	var rb: RigidBody3D = sample["rb"]
+	var pkey: String = String(sample.get("phys_key", sample.get("shell_key", "capsule_standard")))
+	var sdef: Dictionary = PrizeCatalog.CAPSULE_PHYSICS.get(pkey, {})
+	var half_h: float = float(sdef.get("box_size", Vector3(0.34, 0.28, 0.34)).y) * 0.5 if bool(sdef.get("is_box", false)) else float(sdef.get("radius", 0.19))
+	stage.physics_rig.claw_hub.position = Vector3(rb.position.x, rb.position.y + half_h + 0.24, rb.position.z)
+	var ts: Dictionary = stage.get_clamp_timing_state()
+	assert_true(bool(ts.get("valid", false)), "timing state valid above capsule")
+	assert_true(bool(ts.get("in_perfect", false)), "contact height triggers PERFECT window")
+	assert_true(float(ts.get("perfect_half", 9.0)) <= 0.061, "PERFECT upper window stays tight <= 0.06m")
+	stage.physics_rig.claw_hub.position = Vector3(rb.position.x, rb.position.y + half_h + 0.42, rb.position.z)
+	var ts_high: Dictionary = stage.get_clamp_timing_state()
+	assert_true(not bool(ts_high.get("in_perfect", true)), "mid-air above contact height is not PERFECT")
+	main.queue_free()
+	await process_frame
 	return true
 
 
