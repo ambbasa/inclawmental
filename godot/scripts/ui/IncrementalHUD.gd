@@ -21,6 +21,7 @@ var _lbl_energy: Label
 var _lbl_capacity: Label
 var _lbl_trophies: Label
 var _lbl_synergy: Label
+var _lbl_evolutions: Label
 var _lbl_combo: Label
 var _lbl_pity: Label
 var _btn_synergy_skip: Button
@@ -335,6 +336,12 @@ func _build_top_bar() -> void:
 	_lbl_synergy.add_theme_color_override("font_color", Color("#38bdf8"))
 	_lbl_synergy.visible = false
 	_top_row2.add_child(_lbl_synergy)
+
+	_lbl_evolutions = Label.new()
+	_lbl_evolutions.add_theme_font_size_override("font_size", 13)
+	_lbl_evolutions.add_theme_color_override("font_color", Color("#fde047"))
+	_lbl_evolutions.visible = false
+	_top_row2.add_child(_lbl_evolutions)
 
 	_lbl_combo = Label.new()
 	_lbl_combo.add_theme_font_size_override("font_size", 13)
@@ -1469,6 +1476,21 @@ func _refresh_hud() -> void:
 				_lbl_synergy.add_theme_color_override("font_color", Color(String(mdef["color"])))
 		else:
 			_lbl_synergy.visible = false
+	if _lbl_evolutions != null:
+		var evo_tags: PackedStringArray = []
+		var last_evo_color: String = "#fde047"
+		for eid in ClawEvolutionData.get_all_ids():
+			if IncrementalState.has_evolution(eid):
+				var edef: Dictionary = ClawEvolutionData.get_evolution(eid)
+				evo_tags.append("[%s]" % String(edef.get("short_name", eid)))
+				last_evo_color = String(edef.get("color", "#fde047"))
+		if evo_tags.size() > 0:
+			_lbl_evolutions.visible = true
+			_lbl_evolutions.text = "★ 진화: %s" % " ".join(evo_tags)
+			var badge_col := Color("#fde047") if (evo_tags.size() >= 2 or IncrementalState.has_evolution("midas_alchemy_claw")) else Color(last_evo_color)
+			_lbl_evolutions.add_theme_color_override("font_color", badge_col)
+		else:
+			_lbl_evolutions.visible = false
 	if _lbl_combo != null:
 		var cm: float = IncrementalState.get_combo_mult()
 		if cm > 1.01:

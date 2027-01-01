@@ -8,6 +8,7 @@ var _stage: StageBase
 var claw_hub: RigidBody3D
 var prongs: Array[RigidBody3D] = []
 var hinges: Array[HingeJoint3D] = []
+var prong_arm_meshes: Array[MeshInstance3D] = []
 var tip_meshes: Array[MeshInstance3D] = []
 var hook_meshes: Array[MeshInstance3D] = []
 var hook_cols: Array[CollisionShape3D] = []
@@ -15,6 +16,12 @@ var weak_prong_markers: Array[MeshInstance3D] = []
 var _mod_magnet_ring: MeshInstance3D
 var _mod_torque_collar: MeshInstance3D
 var _mod_sweeper_bar: MeshInstance3D
+var _evo_tesla_halo: MeshInstance3D
+var _evo_tesla_light: OmniLight3D
+var _evo_seismic_band: MeshInstance3D
+var _evo_midas_crown: MeshInstance3D
+var _prong_steel_mat: StandardMaterial3D
+var _midas_gold_mat: StandardMaterial3D
 var _stock_tip_mat: StandardMaterial3D
 var _rubber_tip_mat: StandardMaterial3D
 var _hook_mat: StandardMaterial3D
@@ -37,6 +44,7 @@ func build_assembly(prong_count: int) -> void:
 			_stage.unregister_body(pr)
 			pr.queue_free()
 	prongs.clear()
+	prong_arm_meshes.clear()
 	tip_meshes.clear()
 	hook_meshes.clear()
 	hook_cols.clear()
@@ -118,6 +126,50 @@ func build_assembly(prong_count: int) -> void:
 	_mod_sweeper_bar.visible = IncrementalState.get_upgrade_level("nudge_sweeper") >= 1
 	claw_hub.add_child(_mod_sweeper_bar)
 
+	# 3D Claw Evolution Transformations (stackable, zero shadow overhead)
+	_evo_tesla_halo = MeshInstance3D.new()
+	_evo_tesla_halo.name = "EvoTeslaHalo"
+	var thm := TorusMesh.new()
+	thm.inner_radius = 0.175; thm.outer_radius = 0.218; thm.rings = 20; thm.ring_segments = 8
+	_evo_tesla_halo.mesh = thm
+	_evo_tesla_halo.position = Vector3(0.0, 0.04, 0.0)
+	_evo_tesla_halo.material_override = _make_emissive_mat(Color("#e0f2fe"), Color("#38bdf8"), 3.2)
+	_evo_tesla_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_evo_tesla_halo.visible = IncrementalState.has_evolution("tesla_arc_claw")
+	claw_hub.add_child(_evo_tesla_halo)
+
+	_evo_tesla_light = OmniLight3D.new()
+	_evo_tesla_light.name = "EvoTeslaLight"
+	_evo_tesla_light.position = Vector3(0.0, -0.06, 0.0)
+	_evo_tesla_light.light_color = Color("#38bdf8")
+	_evo_tesla_light.light_energy = 1.4
+	_evo_tesla_light.omni_range = 1.8
+	_evo_tesla_light.shadow_enabled = false
+	_evo_tesla_light.visible = IncrementalState.has_evolution("tesla_arc_claw")
+	claw_hub.add_child(_evo_tesla_light)
+
+	_evo_seismic_band = MeshInstance3D.new()
+	_evo_seismic_band.name = "EvoSeismicBand"
+	var sbm_evo := CylinderMesh.new()
+	sbm_evo.top_radius = 0.178; sbm_evo.bottom_radius = 0.192; sbm_evo.height = 0.075; sbm_evo.radial_segments = 8
+	_evo_seismic_band.mesh = sbm_evo
+	_evo_seismic_band.position = Vector3(0.0, 0.15, 0.0)
+	_evo_seismic_band.material_override = _make_emissive_mat(Color("#ffedd5"), Color("#fb923c"), 2.4)
+	_evo_seismic_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_evo_seismic_band.visible = IncrementalState.has_evolution("seismic_crusher_claw")
+	claw_hub.add_child(_evo_seismic_band)
+
+	_evo_midas_crown = MeshInstance3D.new()
+	_evo_midas_crown.name = "EvoMidasCrown"
+	var mcm := TorusMesh.new()
+	mcm.inner_radius = 0.118; mcm.outer_radius = 0.158; mcm.rings = 16; mcm.ring_segments = 8
+	_evo_midas_crown.mesh = mcm
+	_evo_midas_crown.position = Vector3(0.0, 0.22, 0.0)
+	_evo_midas_crown.material_override = _make_emissive_mat(Color("#fef9c3"), Color("#fde047"), 2.2)
+	_evo_midas_crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_evo_midas_crown.visible = IncrementalState.has_evolution("midas_alchemy_claw")
+	claw_hub.add_child(_evo_midas_crown)
+
 	_stage.add_child(claw_hub)
 	_stage.register_body(claw_hub)
 
@@ -131,8 +183,13 @@ func build_assembly(prong_count: int) -> void:
 	var tip_sm := CapsuleMesh.new()
 	tip_sm.radius = 0.019; tip_sm.height = 0.088; tip_sm.radial_segments = 10; tip_sm.rings = 4
 	var prong_tube_mesh := _build_tubular_prong_mesh()
-	# 3d-metal-material brushed gunmetal-chrome (zero white emission -> sleek dark steel!)
-	var prong_steel := _make_mat(Color("#dce3ec"), 0.19, 0.92)
+	# 3d-metal-material brushed gunmetal-chrome + Midas 24K gold plating
+	_prong_steel_mat = _make_mat(Color("#dce3ec"), 0.19, 0.92)
+	_midas_gold_mat = _make_mat(Color("#fde047"), 0.15, 0.95)
+	_midas_gold_mat.emission_enabled = true
+	_midas_gold_mat.emission = Color("#f59e0b")
+	_midas_gold_mat.emission_energy_multiplier = 0.35
+	var has_midas := IncrementalState.has_evolution("midas_alchemy_claw")
 	var hook_bm := BoxMesh.new()
 	hook_bm.size = Vector3(0.085, 0.026, 0.034)
 
@@ -175,9 +232,10 @@ func build_assembly(prong_count: int) -> void:
 		var arm_mi := MeshInstance3D.new()
 		arm_mi.name = "TubularProngArm"
 		arm_mi.mesh = prong_tube_mesh
-		arm_mi.material_override = prong_steel
+		arm_mi.material_override = _midas_gold_mat if has_midas else _prong_steel_mat
 		arm_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		prong.add_child(arm_mi)
+		prong_arm_meshes.append(arm_mi)
 
 		var tip_col := CollisionShape3D.new()
 		var tip_sh := SphereShape3D.new()
@@ -274,6 +332,20 @@ func sync_mods() -> void:
 		_mod_torque_collar.visible = grip_lv >= 1
 	if is_instance_valid(_mod_sweeper_bar):
 		_mod_sweeper_bar.visible = IncrementalState.get_upgrade_level("nudge_sweeper") >= 1
+	var has_tesla := IncrementalState.has_evolution("tesla_arc_claw")
+	var has_seismic := IncrementalState.has_evolution("seismic_crusher_claw")
+	var has_midas := IncrementalState.has_evolution("midas_alchemy_claw")
+	if is_instance_valid(_evo_tesla_halo):
+		_evo_tesla_halo.visible = has_tesla
+	if is_instance_valid(_evo_tesla_light):
+		_evo_tesla_light.visible = has_tesla
+	if is_instance_valid(_evo_seismic_band):
+		_evo_seismic_band.visible = has_seismic
+	if is_instance_valid(_evo_midas_crown):
+		_evo_midas_crown.visible = has_midas
+	for am in prong_arm_meshes:
+		if is_instance_valid(am):
+			am.material_override = _midas_gold_mat if has_midas else _prong_steel_mat
 	var wide := IncrementalState.get_mod_level("chaos_shockwave") >= 2
 	for h in hinges:
 		if is_instance_valid(h):

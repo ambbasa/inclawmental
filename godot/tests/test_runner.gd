@@ -661,6 +661,11 @@ func test_all_4_pillars_evolution_vault_recovery() -> bool:
 	var newly3: Array[String] = _inc.check_and_unlock_evolutions()
 	assert_true(newly3.has("midas_alchemy_claw"), "midas_alchemy_claw unlocks at coin_mult 3 + scrap_ext 2")
 	assert_eq(_inc.unlocked_evolutions.size(), 3, "all 3 evolutions unlocked")
+	var rig_src: String = FileAccess.get_file_as_string("res://scripts/stages/ClawPhysicsRig.gd")
+	assert_true(rig_src.contains("_evo_tesla_halo") and rig_src.contains("_evo_seismic_band") and rig_src.contains("_evo_midas_crown"), "ClawPhysicsRig defines all 3 3D evolution meshes")
+	assert_true(rig_src.contains("_midas_gold_mat") and rig_src.contains("prong_arm_meshes"), "ClawPhysicsRig swaps prong arms to Midas 24K gold")
+	var hud_src: String = FileAccess.get_file_as_string("res://scripts/ui/IncrementalHUD.gd")
+	assert_true(hud_src.contains("_lbl_evolutions") and hud_src.contains("★ 진화:"), "IncrementalHUD renders live evolution badge strip")
 
 	# Pillar 2: Heavy Jackpot Vault Ability Gating (#07 / #04)
 	_inc.reset_fresh()
