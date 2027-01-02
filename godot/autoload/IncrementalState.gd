@@ -231,7 +231,7 @@ func can_buy_upgrade(upgrade_id: String) -> bool:
 
 func get_affordable_upgrade_count() -> int:
 	var cnt: int = 0
-	for u in UpgradeTreeData.UPGRADES:
+	for u in UpgradeTreeData.get_all_upgrades():
 		if can_buy_upgrade(String(u["id"])):
 			cnt += 1
 	return cnt
@@ -258,7 +258,7 @@ func buy_all_affordable_upgrades(max_purchases: int = 32) -> int:
 	while bought < max_purchases:
 		var best_id: String = ""
 		var best_score: float = INF
-		for u in UpgradeTreeData.UPGRADES:
+		for u in UpgradeTreeData.get_all_upgrades():
 			var uid: String = String(u["id"])
 			if not can_buy_upgrade(uid):
 				continue
@@ -597,7 +597,8 @@ func get_lift_capacity_kg() -> float:
 	var set_bonus: float = 0.15 if has_tier_set_bonus(1) else (0.06 if has_tier_half_set_bonus(1) else 0.0)
 	var trophy_bonus: float = 1.0 + _get_trophy_buff_total("torque_pct") + set_bonus
 	var syn_mult: float = 1.45 if active_synergy_id == "titan_hydraulic" else (0.75 if active_synergy_id == "glass_claw" else 1.0)
-	return base_kg * trophy_bonus * syn_mult
+	var exp_lift: float = float(get_upgrade_level("overload_clutch")) * 0.35 + float(get_upgrade_level("titan_anchor_winch")) * 1.20 + float(get_upgrade_level("dragon_claw_alloy")) * 0.90 + float(get_upgrade_level("magnetic_resonance")) * 0.40
+	return base_kg * trophy_bonus * syn_mult + exp_lift
 
 
 func register_clamp_timing(grade: String) -> void:
@@ -664,7 +665,8 @@ func get_gantry_speed_mult() -> float:
 	var fever_m: float = 1.65 if fever_active else 1.0
 	var syn_m: float = 1.40 if active_synergy_id == "overclock_servo" else (1.45 if active_synergy_id == "overclock_turbine" else 1.0)
 	var mas_m: float = 1.08 if get_mastery_level("captures") >= 1 else 1.0
-	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m * syn_m * mas_m
+	var exp_gs: float = 1.0 + float(get_upgrade_level("empty_retract_boost")) * 0.14 + float(get_upgrade_level("titan_anchor_winch")) * 0.18 + float(get_upgrade_level("synergy_reroll")) * 0.20 + float(get_upgrade_level("auto_shift_loop")) * 0.22 + float(get_upgrade_level("astral_chronometer")) * 0.12
+	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m * syn_m * mas_m * exp_gs
 
 
 func get_low_voltage_chance() -> float:
@@ -707,7 +709,8 @@ func get_coin_payout_mult() -> float:
 		syn_m = 1.55
 	elif active_synergy_id == "gilded_magnet":
 		syn_m = 1.35
-	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult * fever_m * syn_m
+	var exp_coin: float = 1.0 + float(get_upgrade_level("double_hook_claw")) * 0.10 + float(get_upgrade_level("mana_overcharge")) * 0.15 + float(get_upgrade_level("dragon_flame_breath")) * 0.35 + float(get_upgrade_level("mana_crystal_recycle")) * 0.12 + float(get_upgrade_level("synergy_reroll")) * 0.20 + float(get_upgrade_level("double_up_shield")) * 0.18 + float(get_upgrade_level("arcane_chute_portal")) * 0.45 + float(get_upgrade_level("ai_target_filter")) * 0.12 + float(get_upgrade_level("codex_set_amp")) * 0.16 + float(get_upgrade_level("auto_shift_loop")) * 0.25
+	return upg * trophy * get_chute_bouncer_mult() * get_prestige_payout_mult() * royal_mult * fever_m * syn_m * exp_coin
 
 
 func get_trophy_shelf_capacity() -> int:
@@ -762,7 +765,8 @@ func get_nudge_radius() -> float:
 
 func get_rare_variant_bonus() -> float:
 	var syn_b: float = 0.12 if active_synergy_id == "golden_lens" else (0.14 if active_synergy_id == "gilded_magnet" else 0.0)
-	return float(get_prestige_level("prestige_lucky_prism")) * 0.04 + syn_b
+	var exp_rare: float = float(get_upgrade_level("relic_appraisal")) * 0.03 + float(get_upgrade_level("dragon_claw_alloy")) * 0.04 + float(get_upgrade_level("arcane_chute_portal")) * 0.05
+	return float(get_prestige_level("prestige_lucky_prism")) * 0.04 + syn_b + exp_rare
 
 
 func get_avalanche_mult(count: int) -> float:

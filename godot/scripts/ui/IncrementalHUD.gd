@@ -186,6 +186,9 @@ var _insp_prereq_lbl: Label
 var _insp_desc_lbl: Label
 var _insp_cost_lbl: Label
 var _insp_buy_btn: Button
+var _btn_fog_toggle: Button
+var _insp_summary_box: PanelContainer
+var _insp_summary_lbl: Label
 var _selected_cat: String = "tree"
 
 var _shift_modal: PanelContainer
@@ -1999,15 +2002,29 @@ func _build_upgrade_modal() -> void:
 	)
 	canvas_holder.add_child(_tree_canvas)
 
-	# Floating compact zoom controls (- | ◎ | +) at top-right of constellation canvas
+	# Floating compact controls ([안개/전체] | - | ◎ | +) at top-right of constellation canvas
 	var zoom_row := HBoxContainer.new()
 	zoom_row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	zoom_row.offset_left = -112.0
+	zoom_row.offset_left = -182.0
 	zoom_row.offset_right = -8.0
 	zoom_row.offset_top = 8.0
 	zoom_row.offset_bottom = 36.0
 	zoom_row.add_theme_constant_override("separation", 4)
 	canvas_holder.add_child(zoom_row)
+
+	_btn_fog_toggle = Button.new()
+	_btn_fog_toggle.text = "안개 ON"
+	_btn_fog_toggle.custom_minimum_size = Vector2(64, 28)
+	_style_arcade_btn(_btn_fog_toggle, Color(0.14, 0.10, 0.24, 0.90), Color("#c084fc"), Color("#e9d5ff"), 11)
+	_btn_fog_toggle.pressed.connect(func():
+		var is_fog: bool = _tree_canvas.toggle_fog_mode()
+		_btn_fog_toggle.text = "안개 ON" if is_fog else "전체 보기"
+		if is_fog:
+			_style_arcade_btn(_btn_fog_toggle, Color(0.14, 0.10, 0.24, 0.90), Color("#c084fc"), Color("#e9d5ff"), 11)
+		else:
+			_style_arcade_btn(_btn_fog_toggle, Color(0.18, 0.13, 0.06, 0.90), Color("#d4a23c"), Color("#fef08a"), 11)
+	)
+	zoom_row.add_child(_btn_fog_toggle)
 	for zspec in [["-", -0.14], ["◎", 0.0], ["+", 0.14]]:
 		var zb := Button.new()
 		zb.text = String(zspec[0])
@@ -2088,6 +2105,17 @@ func _build_upgrade_modal() -> void:
 	)
 	_insp_body_box.add_child(_insp_buy_btn)
 
+	_insp_summary_box = PanelContainer.new()
+	_insp_summary_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_insp_summary_box.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.05, 0.11, 0.88), Color(0.55, 0.43, 0.22, 0.72), 8))
+	_insp_body_box.add_child(_insp_summary_box)
+
+	_insp_summary_lbl = Label.new()
+	_insp_summary_lbl.add_theme_font_size_override("font_size", 11)
+	_insp_summary_lbl.add_theme_color_override("font_color", Color("#cbd5e1"))
+	_insp_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_insp_summary_box.add_child(_insp_summary_lbl)
+
 	# Row 3B: Scroll List for Prestige & Collection tabs
 	_upgrade_scroll = ScrollContainer.new()
 	_upgrade_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2132,6 +2160,7 @@ func _refresh_tree_inspector() -> void:
 		_insp_buy_btn.text = "각성 완료" if unlocked else "조건 미달"
 		_insp_buy_btn.disabled = true
 		_style_arcade_btn(_insp_buy_btn, Color("#14532d") if unlocked else Color("#1c1917"), Color("#4ade80") if unlocked else Color("#57534e"), Color("#dcfce7") if unlocked else Color("#a8a29e"), 14)
+		_refresh_tree_summary()
 		return
 
 	var u: Dictionary = UpgradeTreeData.get_upgrade_def(sid)
@@ -2184,6 +2213,43 @@ func _refresh_tree_inspector() -> void:
 			_style_arcade_btn(_insp_buy_btn, Color("#991b1b"), Color("#fde047"), Color("#fef9c3"), 15)
 		else:
 			_style_arcade_btn(_insp_buy_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 14)
+	_refresh_tree_summary()
+
+
+func _refresh_tree_summary() -> void:
+	if _insp_summary_lbl == null:
+		return
+	var all_u: Array[Dictionary] = UpgradeTreeData.get_all_upgrades()
+	var unlocked_nodes: int = 0
+	var total_lv: int = 0
+	var cat_unlocked: Dictionary = {}
+	var cat_totals: Dictionary = {}
+	for u in all_u:
+		var cid: String = String(u.get("category", "torque"))
+		cat_totals[cid] = int(cat_totals.get(cid, 0)) + 1
+		var ulv: int = IncrementalState.get_upgrade_level(String(u["id"]))
+		if ulv > 0:
+			unlocked_nodes += 1
+			total_lv += ulv
+			cat_unlocked[cid] = int(cat_unlocked.get(cid, 0)) + 1
+	var evo_cnt: int = IncrementalState.unlocked_evolutions.size()
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("✦ 성좌 개조 현황  %d/%d 노드  ·  진화 %d/3" % [unlocked_nodes, all_u.size(), evo_cnt])
+	var pairs := [
+		["torque", "토크"], ["prongs", "갈퀴"], ["special", "특수"],
+		["mobility", "기동"], ["chute", "배출"], ["auto", "자동"],
+	]
+	lines.append("  %s %d/%d   %s %d/%d   %s %d/%d" % [
+		pairs[0][1], int(cat_unlocked.get("torque", 0)), int(cat_totals.get("torque", 0)),
+		pairs[1][1], int(cat_unlocked.get("prongs", 0)), int(cat_totals.get("prongs", 0)),
+		pairs[2][1], int(cat_unlocked.get("special", 0)), int(cat_totals.get("special", 0)),
+	])
+	lines.append("  %s %d/%d   %s %d/%d   %s %d/%d" % [
+		pairs[3][1], int(cat_unlocked.get("mobility", 0)), int(cat_totals.get("mobility", 0)),
+		pairs[4][1], int(cat_unlocked.get("chute", 0)), int(cat_totals.get("chute", 0)),
+		pairs[5][1], int(cat_unlocked.get("auto", 0)), int(cat_totals.get("auto", 0)),
+	])
+	_insp_summary_lbl.text = "\n".join(lines)
 
 func _build_double_banner() -> void:
 	_double_banner = PanelContainer.new()
@@ -2675,6 +2741,8 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	if _insp_buy_btn != null:
 		_insp_buy_btn.custom_minimum_size = Vector2(82, 46) if is_portrait else Vector2(0, 50)
 		_insp_buy_btn.size_flags_horizontal = Control.SIZE_SHRINK_END if is_portrait else Control.SIZE_EXPAND_FILL
+	if _insp_summary_box != null:
+		_insp_summary_box.visible = not is_portrait
 	if _tree_canvas != null and _upgrade_modal.visible:
 		_tree_canvas.call_deferred("fit_to_view", is_portrait)
 	if _upgrade_tabs_grid != null:
