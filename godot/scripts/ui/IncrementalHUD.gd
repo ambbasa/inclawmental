@@ -146,6 +146,7 @@ var _lbl_set_bgm: Label
 var _lbl_set_sfx: Label
 var _btn_set_flash: Button
 var _btn_set_reset: Button
+var _lbl_qa_stats: Label
 var _le_save_code: LineEdit
 var _lbl_set_stats: Label
 var _reset_confirm_armed: bool = false
@@ -1869,6 +1870,75 @@ func _build_toast() -> void:
 	hk_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	svb.add_child(hk_lbl)
 
+	# Playtest Ring-by-Ring QA Balance Stepper (keeps normal HUD 100% uncluttered)
+	var qa_card := PanelContainer.new()
+	qa_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.06, 0.14, 0.94), Color("#c084fc"), 8))
+	svb.add_child(qa_card)
+
+	var qav := VBoxContainer.new()
+	qav.add_theme_constant_override("separation", 6)
+	qa_card.add_child(qav)
+
+	var qa_hdr := Label.new()
+	qa_hdr.text = "✦ 밸런스 단계별 테스트 (Ring 순차 해금 QA)"
+	qa_hdr.add_theme_font_size_override("font_size", 13)
+	qa_hdr.add_theme_color_override("font_color", Color("#e9d5ff"))
+	qav.add_child(qa_hdr)
+
+	_lbl_qa_stats = Label.new()
+	_lbl_qa_stats.add_theme_font_size_override("font_size", 11)
+	_lbl_qa_stats.add_theme_color_override("font_color", Color("#cbd5e1"))
+	_lbl_qa_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	qav.add_child(_lbl_qa_stats)
+
+	var qa_res_row := HBoxContainer.new()
+	qa_res_row.add_theme_constant_override("separation", 6)
+	qav.add_child(qa_res_row)
+
+	var btn_qa_coins := Button.new()
+	btn_qa_coins.text = "+2,000 코인 · +30 고철"
+	btn_qa_coins.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_qa_coins.custom_minimum_size = Vector2(0, 30)
+	_style_arcade_btn(btn_qa_coins, Color(0.18, 0.13, 0.05, 0.95), Color("#d4a23c"), Color("#fef08a"), 11)
+	btn_qa_coins.pressed.connect(func():
+		IncrementalState.coins += 2000
+		IncrementalState.scrap += 30
+		IncrementalState.run_coins += 2000
+		_refresh_settings_modal()
+		_rebuild_upgrade_list()
+		_show_toast("QA: +2,000 코인 · +30 고철 지급!", Color("#fde047"))
+	)
+	qa_res_row.add_child(btn_qa_coins)
+
+	var btn_qa_clr := Button.new()
+	btn_qa_clr.text = "개조 0 초기화"
+	btn_qa_clr.custom_minimum_size = Vector2(104, 30)
+	_style_arcade_btn(btn_qa_clr, Color("#291518"), Color("#f87171"), Color("#fecaca"), 11)
+	btn_qa_clr.pressed.connect(func():
+		IncrementalState.upgrade_levels.clear()
+		IncrementalState.unlocked_evolutions.clear()
+		EventBus.upgrade_purchased.emit("qa_reset", 0)
+		_refresh_settings_modal()
+		_rebuild_upgrade_list()
+		_show_toast("QA: 모든 개조 노드를 Lv.0으로 초기화했습니다.", Color("#fca5a5"))
+	)
+	qa_res_row.add_child(btn_qa_clr)
+
+	var qa_ring_row := HBoxContainer.new()
+	qa_ring_row.add_theme_constant_override("separation", 5)
+	qav.add_child(qa_ring_row)
+	for r_idx in [1, 2, 3, 4]:
+		var rb := Button.new()
+		rb.text = "Ring %d" % r_idx if r_idx < 4 else "Ring 4 ★"
+		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rb.custom_minimum_size = Vector2(0, 30)
+		_style_arcade_btn(rb, Color(0.14, 0.09, 0.24, 0.95), Color("#a855f7") if r_idx < 4 else Color("#fde047"), Color("#f5d0fe") if r_idx < 4 else Color("#fef08a"), 11)
+		var target_ring: int = r_idx
+		rb.pressed.connect(func():
+			_qa_unlock_up_to_ring(target_ring)
+		)
+		qa_ring_row.add_child(rb)
+
 	# 2-Step Safe Save Reset button
 	_btn_set_reset = Button.new()
 	_btn_set_reset.custom_minimum_size = Vector2(0, 36)
@@ -2961,7 +3031,48 @@ func close_settings_modal() -> void:
 	_sync_modal_ux_state()
 
 
+func _qa_unlock_up_to_ring(max_ring: int) -> void:
+	var all_u: Array[Dictionary] = UpgradeTreeData.get_all_upgrades()
+	var by_id: Dictionary = {}
+	for u in all_u:
+		by_id[String(u["id"])] = u
+	var unlocked_now: int = 0
+	for depth_target in range(max_ring):
+		for u in all_u:
+			var uid: String = String(u["id"])
+			var cur: String = uid
+			var d: int = 0
+			while true:
+				var pre: String = String(by_id[cur].get("prereq", ""))
+				if pre.is_empty() or not by_id.has(pre):
+					break
+				cur = pre
+				d += 1
+			if d == depth_target and IncrementalState.get_upgrade_level(uid) == 0:
+				var c: Dictionary = UpgradeTreeData.get_cost(uid, 0)
+				IncrementalState.coins += int(c["coins"])
+				IncrementalState.scrap += int(c["scrap"])
+				if IncrementalState.buy_upgrade(uid):
+					unlocked_now += 1
+	_refresh_settings_modal()
+	_rebuild_upgrade_list()
+	_show_toast("★ QA: Ring 1~%d 순차 해금 완료 (+%d 노드)" % [max_ring, unlocked_now], Color("#e9d5ff"))
+
+
 func _refresh_settings_modal() -> void:
+	if _lbl_qa_stats != null:
+		var all_u: Array[Dictionary] = UpgradeTreeData.get_all_upgrades()
+		var cnt: int = 0
+		for u in all_u:
+			if IncrementalState.get_upgrade_level(String(u["id"])) > 0:
+				cnt += 1
+		_lbl_qa_stats.text = "현재: %d/%d 노드 · 인양력 %.2fkg · 배율 x%.2f · 갠트리 x%.2f · 눈사태 %.1fs" % [
+			cnt, all_u.size(),
+			IncrementalState.get_lift_capacity_kg(),
+			IncrementalState.get_coin_payout_mult(),
+			IncrementalState.get_gantry_speed_mult(),
+			IncrementalState.get_avalanche_window(),
+		]
 	if _btn_set_mute != null:
 		var m: bool = AudioManager.muted
 		_btn_set_mute.text = "음소거 중" if m else "사운드 ON"
@@ -3352,7 +3463,7 @@ func _rebuild_upgrade_list() -> void:
 		if lv >= max_lv:
 			buy_btn.text = "MAX 완료"
 			buy_btn.disabled = true
-			_style_arcade_btn(buy_btn, Color("#14532d"), Color("#4ade80"), Color("#bbf7d0"), 14)
+			_style_arcade_btn(buy_btn, Color("#713f12"), Color("#fde047"), Color("#fef08a"), 14)
 		elif not prereq_ok:
 			var req_name: String = String(UpgradeTreeData.get_upgrade_def(prereq_id).get("name", prereq_id))
 			buy_btn.text = "필요: %s" % req_name
@@ -3387,7 +3498,7 @@ func _build_prestige_panel_contents() -> void:
 	var can_p: bool = IncrementalState.can_prestige()
 
 	var banner := PanelContainer.new()
-	banner.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.18, 0.06, 0.28, 0.95), Color("#e879f9"), 10))
+	banner.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.06, 0.19, 0.96), Color("#c084fc"), 10))
 	_upgrade_list_box.add_child(banner)
 
 	var bv := VBoxContainer.new()
@@ -3437,7 +3548,7 @@ func _build_prestige_panel_contents() -> void:
 		var can_buy: bool = IncrementalState.can_buy_prestige_upgrade(uid)
 
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.14, 0.08, 0.20, 0.92) if can_buy else Color(0.08, 0.06, 0.08, 0.88), Color("#e879f9") if can_buy else Color("#57534e"), 8))
+		card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.11, 0.08, 0.22, 0.94) if can_buy else Color(0.07, 0.06, 0.12, 0.90), Color("#d4a23c") if can_buy else Color("#475569"), 8))
 		_upgrade_list_box.add_child(card)
 
 		var row := HBoxContainer.new()
@@ -3466,7 +3577,7 @@ func _build_prestige_panel_contents() -> void:
 		if lv >= max_lv:
 			buy_btn.text = "MAX 완료"
 			buy_btn.disabled = true
-			_style_arcade_btn(buy_btn, Color("#14532d"), Color("#4ade80"), Color("#bbf7d0"), 14)
+			_style_arcade_btn(buy_btn, Color("#713f12"), Color("#fde047"), Color("#fef08a"), 14)
 		else:
 			buy_btn.text = "토큰 %d" % cost
 			buy_btn.disabled = not can_buy
@@ -3486,7 +3597,7 @@ func _build_collection_panel_contents() -> void:
 	var f_sub: int = 14 if is_p else 12
 	# 1) Pity Counter & Overall Summary Banner
 	var pity_banner := PanelContainer.new()
-	pity_banner.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.14, 0.22, 0.95), Color("#38bdf8"), 10))
+	pity_banner.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.06, 0.08, 0.17, 0.96), Color("#38bdf8"), 10))
 	_upgrade_list_box.add_child(pity_banner)
 
 	var pv := VBoxContainer.new()
@@ -3533,7 +3644,7 @@ func _build_collection_panel_contents() -> void:
 
 	# 1.5) Use-Based Mastery Progress Card (#18) & Best Near-Miss (#14)
 	var mas_card := PanelContainer.new()
-	mas_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.11, 0.09, 0.14, 0.94), Color("#c084fc"), 8))
+	mas_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.07, 0.16, 0.95), Color("#a855f7"), 8))
 	_upgrade_list_box.add_child(mas_card)
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 4)
@@ -3569,7 +3680,7 @@ func _build_collection_panel_contents() -> void:
 
 	# 1.7) Achievements & Milestones Card (12 Milestones with instant bonus rewards)
 	var ms_card := PanelContainer.new()
-	ms_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.11, 0.085, 0.055, 0.94), Color("#f59e0b"), 8))
+	ms_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.07, 0.12, 0.95), Color("#d4a23c"), 8))
 	_upgrade_list_box.add_child(ms_card)
 	var msv := VBoxContainer.new()
 	msv.add_theme_constant_override("separation", 4)
@@ -3607,8 +3718,8 @@ func _build_collection_panel_contents() -> void:
 
 		var set_card := PanelContainer.new()
 		set_card.add_theme_stylebox_override("panel", _make_brass_panel(
-			Color(0.11, 0.22, 0.14, 0.94) if achieved else Color(0.12, 0.10, 0.08, 0.92),
-			Color("#4ade80") if achieved else Color("#b88e44"),
+			Color(0.14, 0.11, 0.05, 0.95) if achieved else Color(0.07, 0.06, 0.13, 0.94),
+			Color("#fde047") if achieved else Color("#b88e44"),
 			8
 		))
 		_upgrade_list_box.add_child(set_card)
