@@ -20,8 +20,12 @@ var _evo_tesla_halo: MeshInstance3D
 var _evo_tesla_light: OmniLight3D
 var _evo_seismic_band: MeshInstance3D
 var _evo_midas_crown: MeshInstance3D
+var _key_titan_ring: MeshInstance3D
+var _key_dragon_crown: MeshInstance3D
+var _key_flame_light: OmniLight3D
 var _prong_steel_mat: StandardMaterial3D
 var _midas_gold_mat: StandardMaterial3D
+var _dragon_alloy_mat: StandardMaterial3D
 var _stock_tip_mat: StandardMaterial3D
 var _rubber_tip_mat: StandardMaterial3D
 var _hook_mat: StandardMaterial3D
@@ -169,6 +173,47 @@ func build_assembly(prong_count: int) -> void:
 	_evo_midas_crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_evo_midas_crown.visible = IncrementalState.has_evolution("midas_alchemy_claw")
 	claw_hub.add_child(_evo_midas_crown)
+
+	# Stage 2 Keystone 3D Visual Upgrades (purely visual, zero physics/shadow cost)
+	_key_titan_ring = MeshInstance3D.new()
+	_key_titan_ring.name = "KeystoneTitanAnchorRing"
+	var trm := TorusMesh.new()
+	trm.inner_radius = 0.145; trm.outer_radius = 0.190; trm.rings = 20; trm.ring_segments = 8
+	_key_titan_ring.mesh = trm
+	_key_titan_ring.position = Vector3(0.0, 0.10, 0.0)
+	_key_titan_ring.material_override = _make_emissive_mat(Color("#7dd3fc"), Color("#0284c7"), 1.35)
+	_key_titan_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_key_titan_ring.visible = IncrementalState.get_upgrade_level("titan_anchor_winch") >= 1
+	claw_hub.add_child(_key_titan_ring)
+
+	_key_dragon_crown = MeshInstance3D.new()
+	_key_dragon_crown.name = "KeystoneDragonAlloyCrown"
+	var dcm := TorusMesh.new()
+	dcm.inner_radius = 0.130; dcm.outer_radius = 0.172; dcm.rings = 18; dcm.ring_segments = 8
+	_key_dragon_crown.mesh = dcm
+	_key_dragon_crown.position = Vector3(0.0, -0.05, 0.0)
+	_key_dragon_crown.material_override = _make_emissive_mat(Color("#fb923c"), Color("#c2410c"), 1.55)
+	_key_dragon_crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_key_dragon_crown.visible = IncrementalState.get_upgrade_level("dragon_claw_alloy") >= 1
+	claw_hub.add_child(_key_dragon_crown)
+
+	_key_flame_light = OmniLight3D.new()
+	_key_flame_light.name = "KeystoneDragonFlameLight"
+	_key_flame_light.position = Vector3(0.0, -0.14, 0.0)
+	_key_flame_light.light_color = Color("#ff6b2b")
+	_key_flame_light.light_energy = 0.65
+	_key_flame_light.omni_range = 2.1
+	_key_flame_light.shadow_enabled = false
+	_key_flame_light.visible = IncrementalState.get_upgrade_level("dragon_flame_breath") >= 1
+	claw_hub.add_child(_key_flame_light)
+
+	_dragon_alloy_mat = StandardMaterial3D.new()
+	_dragon_alloy_mat.albedo_color = Color("#7c2d12")
+	_dragon_alloy_mat.metallic = 0.92
+	_dragon_alloy_mat.roughness = 0.24
+	_dragon_alloy_mat.emission_enabled = true
+	_dragon_alloy_mat.emission = Color("#ea580c")
+	_dragon_alloy_mat.emission_energy_multiplier = 0.55
 
 	_stage.add_child(claw_hub)
 	_stage.register_body(claw_hub)
@@ -344,9 +389,18 @@ func sync_mods() -> void:
 		_evo_seismic_band.visible = has_seismic
 	if is_instance_valid(_evo_midas_crown):
 		_evo_midas_crown.visible = has_midas
+	var has_titan := IncrementalState.get_upgrade_level("titan_anchor_winch") >= 1
+	var has_dragon_alloy := IncrementalState.get_upgrade_level("dragon_claw_alloy") >= 1
+	var has_dragon_flame := IncrementalState.get_upgrade_level("dragon_flame_breath") >= 1
+	if is_instance_valid(_key_titan_ring):
+		_key_titan_ring.visible = has_titan
+	if is_instance_valid(_key_dragon_crown):
+		_key_dragon_crown.visible = has_dragon_alloy
+	if is_instance_valid(_key_flame_light):
+		_key_flame_light.visible = has_dragon_flame
 	for am in prong_arm_meshes:
 		if is_instance_valid(am):
-			am.material_override = _midas_gold_mat if has_midas else _prong_steel_mat
+			am.material_override = _midas_gold_mat if has_midas else (_dragon_alloy_mat if has_dragon_alloy else _prong_steel_mat)
 	var wide := IncrementalState.get_mod_level("chaos_shockwave") >= 2
 	for h in hinges:
 		if is_instance_valid(h):

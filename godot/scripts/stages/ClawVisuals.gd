@@ -53,6 +53,12 @@ var _voltage_is_low: bool = false
 var _voltage_ratio: float = 1.0
 var _voltage_blink_t: float = 0.0
 var _acrylic_body: StaticBody3D
+var _chute_portal_root: Node3D
+var _chute_portal_outer: MeshInstance3D
+var _chute_portal_inner: MeshInstance3D
+var _chute_portal_light: OmniLight3D
+var _portal_anim_t: float = 0.0
+var _portal_mote_cd: float = 0.0
 
 
 func _init(stage: StageBase) -> void:
@@ -103,6 +109,7 @@ func build_cabinet() -> void:
 	acrylic_body.physics_material_override = acrylic_pm
 	_stage.add_child(acrylic_body)
 	_acrylic_body = acrylic_body
+	_build_arcane_chute_portal()
 	sync_chute_lip_height()
 
 	# Crisp smoked bronze-green edge transparent acrylic chute partition (Concept Art Zone 5!)
@@ -534,9 +541,59 @@ void fragment() {
 		real_push.reparent(_push_flap_pivot, true)
 
 
+func _build_arcane_chute_portal() -> void:
+	if _stage == null:
+		return
+	_chute_portal_root = Node3D.new()
+	_chute_portal_root.name = "ArcaneChutePortal3D"
+	_chute_portal_root.position = Vector3(-0.84, 0.36, 0.72)
+
+	_chute_portal_outer = MeshInstance3D.new()
+	var om := TorusMesh.new()
+	om.inner_radius = 0.30; om.outer_radius = 0.345; om.rings = 28; om.ring_segments = 10
+	_chute_portal_outer.mesh = om
+	var omat := StandardMaterial3D.new()
+	omat.albedo_color = Color("#e9d5ff")
+	omat.emission_enabled = true
+	omat.emission = Color("#a855f7")
+	omat.emission_energy_multiplier = 1.65
+	omat.roughness = 0.2
+	_chute_portal_outer.material_override = omat
+	_chute_portal_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_chute_portal_root.add_child(_chute_portal_outer)
+
+	_chute_portal_inner = MeshInstance3D.new()
+	var im := TorusMesh.new()
+	im.inner_radius = 0.19; im.outer_radius = 0.22; im.rings = 6; im.ring_segments = 8
+	_chute_portal_inner.mesh = im
+	_chute_portal_inner.position = Vector3(0.0, 0.04, 0.0)
+	var imat := StandardMaterial3D.new()
+	imat.albedo_color = Color("#fef08a")
+	imat.emission_enabled = true
+	imat.emission = Color("#f59e0b")
+	imat.emission_energy_multiplier = 1.75
+	imat.roughness = 0.18
+	_chute_portal_inner.material_override = imat
+	_chute_portal_inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_chute_portal_root.add_child(_chute_portal_inner)
+
+	_chute_portal_light = OmniLight3D.new()
+	_chute_portal_light.position = Vector3(0.0, 0.18, 0.0)
+	_chute_portal_light.light_color = Color("#c084fc")
+	_chute_portal_light.light_energy = 0.85
+	_chute_portal_light.omni_range = 2.0
+	_chute_portal_light.shadow_enabled = false
+	_chute_portal_root.add_child(_chute_portal_light)
+
+	_chute_portal_root.visible = IncrementalState.get_upgrade_level("arcane_chute_portal") >= 1
+	_stage.add_child(_chute_portal_root)
+
+
 func sync_chute_lip_height() -> void:
 	if _acrylic_body != null and is_instance_valid(_acrylic_body):
 		_acrylic_body.position.y = -IncrementalState.get_chute_lip_drop_m()
+	if _chute_portal_root != null and is_instance_valid(_chute_portal_root):
+		_chute_portal_root.visible = IncrementalState.get_upgrade_level("arcane_chute_portal") >= 1
 
 
 func apply_profile(profile: RenderProfile) -> void:
@@ -588,6 +645,8 @@ func trigger_clamp_fx(hub_pos: Vector3) -> void:
 		_light_pool.pulse(fx_p, Color("#ffd86b"), 4.6, 3.8, 0.30, 2)
 	if _particle_pool != null:
 		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#ffe29a"), 24, 4.4, 0.36)
+	if IncrementalState.get_upgrade_level("dragon_flame_breath") >= 1:
+		trigger_dragon_flame_burst(fx_p)
 
 
 func trigger_perfect_snap_fx(hub_pos: Vector3) -> void:
@@ -600,6 +659,17 @@ func trigger_perfect_snap_fx(hub_pos: Vector3) -> void:
 		_light_pool.pulse(fx_p, Color("#fde047"), 8.5, 5.2, 0.42, 3)
 	if _particle_pool != null:
 		_particle_pool.burst_sparks(fx_p, Vector3.UP, Color("#fde047"), 48, 6.2, 0.48)
+	if IncrementalState.get_upgrade_level("dragon_flame_breath") >= 1:
+		trigger_dragon_flame_burst(fx_p)
+
+
+func trigger_dragon_flame_burst(fx_p: Vector3) -> void:
+	_ensure_fx_pools()
+	if _light_pool != null:
+		_light_pool.pulse(fx_p, Color("#ea580c"), 2.4, 3.6, 0.42, 3)
+	if _particle_pool != null:
+		_particle_pool.burst_ring_sparks(fx_p, Color("#ff6b2b"), 28, 5.2, 0.44)
+		_particle_pool.burst_embers(fx_p, Color("#f97316"), 22, 3.2, 0.55)
 
 
 func trigger_nudge_fx(origin: Vector3, radius: float) -> void:
@@ -627,6 +697,9 @@ func trigger_capture_fx() -> void:
 	if _particle_pool != null:
 		_particle_pool.burst_confetti(chute_p, 44, 1.25, 1.05)
 		_particle_pool.burst_ring_sparks(chute_p, Color("#ffd86b"), 24, 4.2, 0.48)
+		if IncrementalState.get_upgrade_level("arcane_chute_portal") >= 1:
+			_particle_pool.burst_ring_sparks(chute_p + Vector3(0.0, 0.08, 0.0), Color("#c084fc"), 26, 4.8, 0.52)
+			_particle_pool.burst_embers(chute_p + Vector3(0.0, 0.06, 0.0), Color("#fde047"), 18, 2.8, 0.60)
 	if FeedbackBus != null and _stage != null:
 		FeedbackBus.trigger("large", _stage.to_global(chute_p), {"hit_stop": 0.13, "slow_scale": 0.28, "ult_dim": 0.24, "flash_color": Color("#fde047"), "trauma_scale": 0.50, "skip_duck": true})
 
@@ -854,6 +927,21 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 	if _light_pool != null and is_instance_valid(_light_pool):
 		_light_pool.update_lights(delta)
 	# Ambient golden dust motes are rendered softly by DownlightDustMM radial shader (no hard diamond shards).
+	if _chute_portal_root != null and is_instance_valid(_chute_portal_root) and _chute_portal_root.visible:
+		_portal_anim_t += delta
+		if is_instance_valid(_chute_portal_outer):
+			_chute_portal_outer.rotation.y = _portal_anim_t * 0.95
+		if is_instance_valid(_chute_portal_inner):
+			_chute_portal_inner.rotation.y = -_portal_anim_t * 1.65
+			_chute_portal_inner.position.y = 0.04 + 0.025 * sin(_portal_anim_t * 3.0)
+		if is_instance_valid(_chute_portal_light):
+			_chute_portal_light.light_energy = 0.80 + 0.25 * sin(_portal_anim_t * 3.6)
+		_portal_mote_cd -= delta
+		if _portal_mote_cd <= 0.0:
+			_portal_mote_cd = 0.35
+			_ensure_fx_pools()
+			if _particle_pool != null:
+				_particle_pool.burst_embers(_chute_portal_root.position + Vector3(0.0, 0.05, 0.0), Color("#c084fc"), 4, 1.15, 0.55)
 	if _particle_pool != null and is_instance_valid(_particle_pool):
 		_particle_pool.update_particles(delta)
 	if _chute_flash_t > 0.0:

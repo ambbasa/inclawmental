@@ -589,7 +589,8 @@ func get_prong_friction_mult() -> float:
 func get_avalanche_window() -> float:
 	var syn: float = 1.2 if active_synergy_id == "seismic_nudge" else (1.5 if active_synergy_id == "avalanche_amp" else 0.0)
 	var t2_win: float = 0.8 if has_tier_set_bonus(2) else (0.3 if has_tier_half_set_bonus(2) else 0.0)
-	return 2.8 + t2_win + syn
+	var exp_aval: float = float(get_upgrade_level("avalanche_timer")) * 0.60
+	return 2.8 + t2_win + syn + exp_aval
 
 
 func get_lift_capacity_kg() -> float:
@@ -665,8 +666,9 @@ func get_gantry_speed_mult() -> float:
 	var fever_m: float = 1.65 if fever_active else 1.0
 	var syn_m: float = 1.40 if active_synergy_id == "overclock_servo" else (1.45 if active_synergy_id == "overclock_turbine" else 1.0)
 	var mas_m: float = 1.08 if get_mastery_level("captures") >= 1 else 1.0
-	var exp_gs: float = 1.0 + float(get_upgrade_level("empty_retract_boost")) * 0.14 + float(get_upgrade_level("titan_anchor_winch")) * 0.18 + float(get_upgrade_level("synergy_reroll")) * 0.20 + float(get_upgrade_level("auto_shift_loop")) * 0.22 + float(get_upgrade_level("astral_chronometer")) * 0.12
-	return (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m * syn_m * mas_m * exp_gs
+	var exp_gs_add: float = float(get_upgrade_level("empty_retract_boost")) * 0.08 + float(get_upgrade_level("titan_anchor_winch")) * 0.10 + float(get_upgrade_level("synergy_reroll")) * 0.08 + float(get_upgrade_level("auto_shift_loop")) * 0.10 + float(get_upgrade_level("astral_chronometer")) * 0.07
+	var raw_gs: float = (1.0 + float(get_upgrade_level("gantry_speed")) * 0.18 + exp_gs_add) * (1.0 + _get_trophy_buff_total("speed_pct")) * fever_m * syn_m * mas_m
+	return minf(raw_gs, 3.20)
 
 
 func get_low_voltage_chance() -> float:
