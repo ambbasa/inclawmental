@@ -30,6 +30,12 @@ var _side_view: bool = false
 var _base_cam_pos := Vector3(0.45, 1.10, 5.25)
 var _cam_target := Vector3(0.45, 0.96, 0.0)
 var _cam_trauma: float = 0.0
+var _cam_yaw_deg: float = 0.0
+var _cam_pitch_deg: float = 0.0
+var _cam_yaw_cur: float = 0.0
+var _cam_pitch_cur: float = 0.0
+var _cam_dragging: bool = false
+var _cam_drag_last: Vector2 = Vector2.ZERO
 var _base_fov: float = 50.0
 var _fov_punch: float = 0.0
 var _evo_reveal_timer: float = 0.0
@@ -66,8 +72,29 @@ func _ready() -> void:
 
 func toggle_side_view() -> void:
 	_side_view = not _side_view
+	if not _side_view:
+		_cam_yaw_deg = 0.0
+		_cam_pitch_deg = 0.0
 	_update_responsive_camera()
 	EventBus.toast_requested.emit("측면 조준 시점" if _side_view else "정면 아케이드 시점", Color("#fcd34d"))
+
+
+func set_camera_preset(preset: String) -> void:
+	_side_view = false
+	match preset:
+		"left":
+			_cam_yaw_deg = -34.0
+			_cam_pitch_deg = 6.0
+		"right":
+			_cam_yaw_deg = 34.0
+			_cam_pitch_deg = 6.0
+		"top":
+			_cam_yaw_deg = 0.0
+			_cam_pitch_deg = 24.0
+		_:
+			_cam_yaw_deg = 0.0
+			_cam_pitch_deg = 0.0
+	_update_responsive_camera()
 
 
 func _update_content_scale() -> void:
@@ -153,9 +180,18 @@ func _process(delta: float) -> void:
 	if camera == null:
 		return
 	var real_dt: float = minf(delta / maxf(Engine.time_scale, 0.0001), 0.05)
+	_cam_yaw_cur = lerpf(_cam_yaw_cur, _cam_yaw_deg, clampf(real_dt * 10.0, 0.0, 1.0))
+	_cam_pitch_cur = lerpf(_cam_pitch_cur, _cam_pitch_deg, clampf(real_dt * 10.0, 0.0, 1.0))
 	var cam_base := _base_cam_pos
 	var cam_look := _cam_target
 	var cam_fov := _base_fov
+	if not _side_view and (absf(_cam_yaw_cur) > 0.05 or absf(_cam_pitch_cur) > 0.05):
+		var offset: Vector3 = _base_cam_pos - _cam_target
+		var pitch_rad: float = deg_to_rad(-_cam_pitch_cur)
+		var yaw_rad: float = deg_to_rad(_cam_yaw_cur)
+		offset = offset.rotated(Vector3.RIGHT, pitch_rad)
+		offset = offset.rotated(Vector3.UP, yaw_rad)
+		cam_base = _cam_target + offset
 
 	if _evo_reveal_timer > 0.0:
 		_evo_reveal_timer = maxf(0.0, _evo_reveal_timer - real_dt)
@@ -211,7 +247,33 @@ func _unhandled_input(event: InputEvent) -> void:
 				trophy_shelf.set_hovered_trophy("")
 			EventBus.trophy_hovered.emit("", Vector2.ZERO)
 		return
+	if event is InputEventScreenTouch:
+		var st_ev := event as InputEventScreenTouch
+		if st_ev.pressed and _window_screen_rect.has_point(st_ev.position):
+			_cam_dragging = true
+			_cam_drag_last = st_ev.position
+		elif not st_ev.pressed:
+			_cam_dragging = false
+	if event is InputEventScreenDrag and _cam_dragging:
+		var sd_ev := event as InputEventScreenDrag
+		_side_view = false
+		_cam_yaw_deg = clampf(_cam_yaw_deg - sd_ev.relative.x * 0.28, -45.0, 45.0)
+		_cam_pitch_deg = clampf(_cam_pitch_deg + sd_ev.relative.y * 0.18, -4.0, 26.0)
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb_orb := event as InputEventMouseButton
+		if mb_orb.pressed and _window_screen_rect.has_point(mb_orb.position):
+			_cam_dragging = true
+			_cam_drag_last = mb_orb.position
+		elif not mb_orb.pressed:
+			_cam_dragging = false
 	if event is InputEventMouseMotion:
+		var mm_orb := event as InputEventMouseMotion
+		if _cam_dragging and (mm_orb.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_side_view = false
+			_cam_yaw_deg = clampf(_cam_yaw_deg - mm_orb.relative.x * 0.28, -45.0, 45.0)
+			_cam_pitch_deg = clampf(_cam_pitch_deg + mm_orb.relative.y * 0.18, -4.0, 26.0)
+			return
 		if camera != null and trophy_shelf != null and vp_view != null:
 			var mm: InputEventMouseMotion = event as InputEventMouseMotion
 			var vp_pos_m: Vector2 = vp_view.view_transform().affine_inverse() * mm.position
@@ -514,6 +576,7 @@ func _build_ui() -> void:
 	hud.name = "IncrementalHUD"
 	hud.bind_stage(claw_stage)
 	hud.side_view_requested.connect(toggle_side_view)
+	hud.camera_preset_requested.connect(set_camera_preset)
 	add_child(hud)
 
 

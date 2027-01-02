@@ -7,6 +7,7 @@ extends CanvasLayer
 ## Node-Linked Upgrade Workshop, and Prestige (Arcade Expansion) Permanent Upgrades.
 
 signal side_view_requested()
+signal camera_preset_requested(preset: String)
 
 var _claw_stage: ClawStage
 var _top_bar: PanelContainer
@@ -40,6 +41,12 @@ var _menu_upg_lbl: Label
 var _menu_cfg_lbl: Label
 var _fever_row: HBoxContainer
 var _success_badge_panel: PanelContainer
+var _cam_angle_bar: HBoxContainer
+var _cam_angle_btns: Dictionary = {}
+var _active_cam_preset: String = "front"
+var _prestige_icons: Dictionary = {}
+var _evo_icons: Dictionary = {}
+var _codex_icons: Dictionary = {}
 var _success_pct_lbl: Label
 var _success_sub_lbl: Label
 var _familiar_rect: TextureRect
@@ -527,6 +534,22 @@ func _load_fantasy_icons() -> void:
 	_tex_modal_frame = load("res://assets/ui/fantasy/panels/panel_modal_frame.png") as Texture2D
 	_tex_console_deck = load("res://assets/ui/fantasy/panels/console_deck_bar.png") as Texture2D
 	_tex_success_ring = load("res://assets/ui/fantasy/panels/badge_success_ring.png") as Texture2D
+	for pid_p in ["prestige_golden_payout", "prestige_titan_winch", "prestige_shockwave_nudge", "prestige_omni_magnet", "prestige_lucky_prism"]:
+		var pp := "res://assets/ui/fantasy/icons/icon_%s.png" % pid_p
+		if ResourceLoader.exists(pp):
+			_prestige_icons[pid_p] = load(pp) as Texture2D
+	var evo_map := {
+		"tesla_arc_claw": "res://assets/ui/fantasy/icons/icon_evo_tesla.png",
+		"seismic_crusher_claw": "res://assets/ui/fantasy/icons/icon_evo_seismic.png",
+		"midas_alchemy_claw": "res://assets/ui/fantasy/icons/icon_evo_midas.png",
+	}
+	for ek in evo_map.keys():
+		if ResourceLoader.exists(String(evo_map[ek])):
+			_evo_icons[ek] = load(String(evo_map[ek])) as Texture2D
+	for prize_id in PrizeCatalog.PRIZES.keys():
+		var cp := "res://assets/ui/fantasy/codex/%s.png" % String(prize_id)
+		if ResourceLoader.exists(cp):
+			_codex_icons[String(prize_id)] = load(cp) as Texture2D
 	_tex_drop_housing = load("res://assets/ui/fantasy/panels/btn_drop_housing.png") as Texture2D
 	_tex_drop_ruby = load("res://assets/ui/fantasy/panels/btn_drop_ruby.png") as Texture2D
 	_tex_drop_sapphire = load("res://assets/ui/fantasy/panels/btn_drop_sapphire.png") as Texture2D
@@ -1022,7 +1045,29 @@ func _build_wizard_overlays() -> void:
 		badge_sb.content_margin_top = 8
 		badge_sb.content_margin_bottom = 8
 		_success_badge_panel.add_theme_stylebox_override("panel", badge_sb)
+	_success_badge_panel.visible = false
 	add_child(_success_badge_panel)
+
+	# Compact On-Screen 3D Camera Angle Pills (◀ 좌 | 정면 | 우 ▶ | ▼ 탑)
+	_cam_angle_bar = HBoxContainer.new()
+	_cam_angle_bar.name = "CameraAngleBar"
+	_cam_angle_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_cam_angle_bar.add_theme_constant_override("separation", 4)
+	_cam_angle_bar.z_index = 6
+	add_child(_cam_angle_bar)
+	for cspec in [["left", "◀ 좌"], ["front", "정면"], ["right", "우 ▶"], ["top", "▼ 탑"]]:
+		var ck: String = String(cspec[0])
+		var cb := Button.new()
+		cb.text = String(cspec[1])
+		cb.custom_minimum_size = Vector2(46, 26)
+		cb.pressed.connect(func():
+			_active_cam_preset = ck
+			_refresh_cam_angle_pills()
+			camera_preset_requested.emit(ck)
+		)
+		_cam_angle_bar.add_child(cb)
+		_cam_angle_btns[ck] = cb
+	_refresh_cam_angle_pills()
 
 	var bv := VBoxContainer.new()
 	bv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2727,13 +2772,14 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 
 	# --- Wizard Overlays: Circular 43% 성공 Badge (offset clear of claw) + Grounded Baby Fire Dragon ---
 	if _success_badge_panel != null:
-		var b_sz: float = 82.0 if is_portrait else 86.0
-		var b_top: float = 238.0 if is_portrait else 224.0
-		var b_cx_off: float = 66.0 if is_portrait else 60.0
-		_success_badge_panel.offset_left = b_cx_off - b_sz * 0.5
-		_success_badge_panel.offset_right = b_cx_off + b_sz * 0.5
-		_success_badge_panel.offset_top = b_top
-		_success_badge_panel.offset_bottom = b_top + b_sz
+		_success_badge_panel.visible = false
+	if _cam_angle_bar != null:
+		var bar_w: float = 198.0
+		var bar_top: float = 224.0 if is_portrait else 166.0
+		_cam_angle_bar.offset_left = -bar_w * 0.5
+		_cam_angle_bar.offset_right = bar_w * 0.5
+		_cam_angle_bar.offset_top = bar_top
+		_cam_angle_bar.offset_bottom = bar_top + 28.0
 	if _familiar_rect != null:
 		if is_portrait:
 			_familiar_rect.offset_left = 4.0
@@ -3493,6 +3539,16 @@ func _rebuild_upgrade_list() -> void:
 		row.add_child(buy_btn)
 
 
+func _refresh_cam_angle_pills() -> void:
+	for ck in _cam_angle_btns.keys():
+		var cb: Button = _cam_angle_btns[ck]
+		var active: bool = (String(ck) == _active_cam_preset)
+		if active:
+			_style_arcade_btn(cb, Color(0.20, 0.14, 0.05, 0.90), Color("#fde047"), Color("#fef9c3"), 11)
+		else:
+			_style_arcade_btn(cb, Color(0.07, 0.06, 0.14, 0.78), Color(0.65, 0.52, 0.28, 0.72), Color("#e2e8f0"), 11)
+
+
 func _build_prestige_panel_contents() -> void:
 	var pending: int = IncrementalState.get_pending_prestige_tokens()
 	var can_p: bool = IncrementalState.can_prestige()
@@ -3552,8 +3608,23 @@ func _build_prestige_panel_contents() -> void:
 		_upgrade_list_box.add_child(card)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		row.add_theme_constant_override("separation", 12)
 		card.add_child(row)
+
+		var icon_box := PanelContainer.new()
+		icon_box.custom_minimum_size = Vector2(62, 62)
+		icon_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon_box.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.06, 0.05, 0.12, 0.96), Color("#fde047") if (lv >= max_lv or can_buy) else Color("#64748b"), 8))
+		row.add_child(icon_box)
+		var p_tex: Texture2D = _prestige_icons.get(uid, _icon_prestige) as Texture2D
+		if p_tex != null:
+			var p_tr := TextureRect.new()
+			p_tr.texture = p_tex
+			p_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			p_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			p_tr.custom_minimum_size = Vector2(54, 54)
+			p_tr.modulate = Color.WHITE if (lv > 0 or can_buy) else Color(0.68, 0.70, 0.78, 0.92)
+			icon_box.add_child(p_tr)
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3592,21 +3663,21 @@ func _build_prestige_panel_contents() -> void:
 
 func _build_collection_panel_contents() -> void:
 	var is_p: bool = _is_portrait_ui()
-	var f_head: int = 16 if is_p else 14
-	var f_body: int = 15 if is_p else 13
-	var f_sub: int = 14 if is_p else 12
-	# 1) Pity Counter & Overall Summary Banner
+	var f_head: int = 14 if is_p else 13
+	var f_sub: int = 11 if is_p else 11
+
+	# 1) Compact Arcane Codex Summary Strip
 	var pity_banner := PanelContainer.new()
 	pity_banner.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.06, 0.08, 0.17, 0.96), Color("#38bdf8"), 10))
 	_upgrade_list_box.add_child(pity_banner)
 
 	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 6)
+	pv.add_theme_constant_override("separation", 4)
 	pity_banner.add_child(pv)
 
-	var pity_lbl := Label.new()
 	var remain: int = maxi(0, IncrementalState.PITY_THRESHOLD - IncrementalState.pity_counter)
-	pity_lbl.text = "◆ 도감 수집: %d / %d종  |  진열장 패시브: +%.1f/s  |  황금 천장: %d / %d (앞으로 %d회 추출 시 골드 이상 확정!)" % [
+	var pity_lbl := Label.new()
+	pity_lbl.text = "◆ 유물 도감 %d / %d종  ·  진열장 +%.1f/s  ·  황금 천장 %d/%d (%d회 남음)" % [
 		IncrementalState.trophy_collection.size(),
 		PrizeCatalog.PRIZES.size(),
 		IncrementalState.get_passive_cps(),
@@ -3619,174 +3690,152 @@ func _build_collection_panel_contents() -> void:
 	pity_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pv.add_child(pity_lbl)
 
-	var bonus_p: float = IncrementalState.get_rare_variant_bonus()
-	var holo_p: float = (0.02 + bonus_p * 0.35) * 100.0
-	var gold_p: float = ((0.10 + bonus_p) - (0.02 + bonus_p * 0.35)) * 100.0
-	var norm_p: float = maxf(0.0, 100.0 - holo_p - gold_p)
-	var prob_lbl := Label.new()
-	prob_lbl.text = "변형 출현 확률: [N] 일반 %.1f%%  |  [★] 골드(×3 · 별 문양) %.1f%%  |  [◈] 홀로(×6 · 이중 테두리) %.1f%%  (천장 15회: 골드 75%% / 홀로 25%%)" % [norm_p, gold_p, holo_p]
-	prob_lbl.add_theme_font_size_override("font_size", f_body)
-	prob_lbl.add_theme_color_override("font_color", Color("#e0f2fe"))
-	prob_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pv.add_child(prob_lbl)
-
 	var buff_summary := Label.new()
-	buff_summary.text = "활성 패시브: 인양력 %.2fkg | 자력 x%.2f | 마찰 x%.2f | 눈사태 %.1fs" % [
+	buff_summary.text = "활성 스탯: 인양력 %.2fkg · 자력 x%.2f · 마찰 x%.2f · 눈사태 %.1fs · 도전과제 %d/%d" % [
 		IncrementalState.get_lift_capacity_kg(),
 		IncrementalState.get_magnet_radius_mult(),
 		IncrementalState.get_prong_friction_mult(),
 		IncrementalState.get_avalanche_window(),
+		IncrementalState.unlocked_milestones.size(),
+		MilestoneData.ORDER.size(),
 	]
-	buff_summary.add_theme_font_size_override("font_size", f_body)
+	buff_summary.add_theme_font_size_override("font_size", f_sub)
 	buff_summary.add_theme_color_override("font_color", Color("#bae6fd"))
 	buff_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pv.add_child(buff_summary)
 
-	# 1.5) Use-Based Mastery Progress Card (#18) & Best Near-Miss (#14)
-	var mas_card := PanelContainer.new()
-	mas_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.07, 0.16, 0.95), Color("#a855f7"), 8))
-	_upgrade_list_box.add_child(mas_card)
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 4)
-	mas_card.add_child(mv)
-	var m_title := Label.new()
-	var nm_txt: String = ("최고 아차상: %dcm" % IncrementalState.best_near_miss_cm) if IncrementalState.best_near_miss_cm > 0 else "아차상 기록 없음"
-	m_title.text = "◆ 플레이 숙련도 (자동 성장)  |  %s  |  금고 개봉: %d회" % [nm_txt, IncrementalState.vaults_cracked]
-	m_title.add_theme_font_size_override("font_size", f_head)
-	m_title.add_theme_color_override("font_color", Color("#e9d5ff"))
-	m_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mv.add_child(m_title)
-	var m_body := Label.new()
-	m_body.text = "  └─ 정밀 조준 Lv.%d (%d회 | 5: 판정창+15%%, 15: 금화 1.65x)\n  └─ 눈사태 연쇄 Lv.%d (%d회 | 5: 배율+0.15x, 15: 마나 폭주+10%%)\n  └─ 베테랑 크레인 Lv.%d (%d회 | 20: 이속+8%%, 60: 오프라인+5%%)" % [
-		IncrementalState.get_mastery_level("perfect"), IncrementalState.mastery_perfects,
-		IncrementalState.get_mastery_level("avalanche"), IncrementalState.mastery_avalanches,
-		IncrementalState.get_mastery_level("captures"), IncrementalState.mastery_captures,
-	]
-	m_body.add_theme_font_size_override("font_size", f_sub)
-	m_body.add_theme_color_override("font_color", Color("#d6d3d1"))
-	m_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mv.add_child(m_body)
-	var evo_lines: Array[String] = []
+	# 2) 3 Claw Evolution Visual Emblem Cards (Custom 256px Arcane Icons)
+	var evo_row := HBoxContainer.new()
+	evo_row.add_theme_constant_override("separation", 8)
+	_upgrade_list_box.add_child(evo_row)
 	for eid in ClawEvolutionData.get_all_ids():
 		var ed: Dictionary = ClawEvolutionData.get_evolution(eid)
 		var ok: bool = IncrementalState.has_evolution(eid)
-		evo_lines.append("  └─ %s %s: %s" % ["[★ 해금]" if ok else "[잠김]", String(ed["name"]), String(ed["desc"])])
-	var evo_box := Label.new()
-	evo_box.text = "◆ 크레인 진화 (%d/3)\n%s" % [IncrementalState.unlocked_evolutions.size(), "\n".join(evo_lines)]
-	evo_box.add_theme_font_size_override("font_size", f_sub)
-	evo_box.add_theme_color_override("font_color", Color("#bae6fd"))
-	evo_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mv.add_child(evo_box)
+		var ecol := Color(String(ed.get("color", "#fde047")))
+		var ecard := PanelContainer.new()
+		ecard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ecard.add_theme_stylebox_override("panel", _make_brass_panel(
+			Color(0.11, 0.08, 0.20, 0.95) if ok else Color(0.06, 0.06, 0.12, 0.90),
+			ecol if ok else Color("#475569"),
+			8
+		))
+		evo_row.add_child(ecard)
+		var evb := VBoxContainer.new()
+		evb.alignment = BoxContainer.ALIGNMENT_CENTER
+		evb.add_theme_constant_override("separation", 4)
+		ecard.add_child(evb)
+		var e_tr := TextureRect.new()
+		e_tr.texture = _evo_icons.get(eid, _icon_prestige) as Texture2D
+		e_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		e_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		e_tr.custom_minimum_size = Vector2(54, 54) if is_p else Vector2(64, 64)
+		e_tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		e_tr.modulate = Color.WHITE if ok else Color(0.35, 0.38, 0.48, 0.72)
+		evb.add_child(e_tr)
+		var e_name := Label.new()
+		e_name.text = String(ed["name"])
+		e_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		e_name.add_theme_font_size_override("font_size", 11 if is_p else 12)
+		e_name.add_theme_color_override("font_color", ecol if ok else Color("#94a3b8"))
+		evb.add_child(e_name)
+		var e_st := Label.new()
+		e_st.text = "★ 각성 완료" if ok else "잠김"
+		e_st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		e_st.add_theme_font_size_override("font_size", 10)
+		e_st.add_theme_color_override("font_color", Color("#fde047") if ok else Color("#64748b"))
+		evb.add_child(e_st)
 
-	# 1.7) Achievements & Milestones Card (12 Milestones with instant bonus rewards)
-	var ms_card := PanelContainer.new()
-	ms_card.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.07, 0.12, 0.95), Color("#d4a23c"), 8))
-	_upgrade_list_box.add_child(ms_card)
-	var msv := VBoxContainer.new()
-	msv.add_theme_constant_override("separation", 4)
-	ms_card.add_child(msv)
-	var ms_hdr := Label.new()
-	ms_hdr.text = "★ 도전과제 · 마일스톤 (%d / %d 달성)" % [IncrementalState.unlocked_milestones.size(), MilestoneData.ORDER.size()]
-	ms_hdr.add_theme_font_size_override("font_size", f_head)
-	ms_hdr.add_theme_color_override("font_color", Color("#fde047"))
-	msv.add_child(ms_hdr)
-	var ms_lines: Array[String] = []
-	for mid in MilestoneData.get_all_ids():
-		var md: Dictionary = MilestoneData.get_milestone(mid)
-		var done: bool = IncrementalState.has_milestone(mid)
-		var tag: String = "[★ 달성]" if done else "[미달성]"
-		var rtxt: String = MilestoneData.format_reward_text(md)
-		ms_lines.append("  %s %s — %s (%s)" % [tag, String(md["title"]), String(md["desc"]), rtxt])
-	var ms_body := Label.new()
-	ms_body.text = "\n".join(ms_lines)
-	ms_body.add_theme_font_size_override("font_size", f_sub)
-	ms_body.add_theme_color_override("font_color", Color("#fef3c7"))
-	ms_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msv.add_child(ms_body)
-
-	# 2) Tier 2/5 + 5/5 Set Bonus Cards + Prize Lists by Tier (#08, #19)
-	var half_descs: Dictionary = {
-		1: "2/5 중간 보너스: 인양력 +6%",
-		2: "2/5 중간 보너스: 눈사태 +0.3s · 룬 조각 +10%",
-		3: "2/5 중간 보너스: 확장 토큰 +1",
-	}
+	# 3) Visual 3D Relic Icon Grid grouped by Tier 1 / Tier 2 / Tier 3
 	for tier_id in [1, 2, 3]:
 		var sdef: Dictionary = PrizeCatalog.TIER_SET_BONUSES[tier_id]
 		var count: int = IncrementalState.get_tier_discovery_count(tier_id)
-		var half_ok: bool = IncrementalState.has_tier_half_set_bonus(tier_id)
 		var achieved: bool = IncrementalState.has_tier_set_bonus(tier_id)
 
-		var set_card := PanelContainer.new()
-		set_card.add_theme_stylebox_override("panel", _make_brass_panel(
+		var tier_card := PanelContainer.new()
+		tier_card.add_theme_stylebox_override("panel", _make_brass_panel(
 			Color(0.14, 0.11, 0.05, 0.95) if achieved else Color(0.07, 0.06, 0.13, 0.94),
 			Color("#fde047") if achieved else Color("#b88e44"),
 			8
 		))
-		_upgrade_list_box.add_child(set_card)
+		_upgrade_list_box.add_child(tier_card)
 
-		var sv := VBoxContainer.new()
-		sv.add_theme_constant_override("separation", 4)
-		set_card.add_child(sv)
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 8)
+		tier_card.add_child(tv)
 
-		var set_title := Label.new()
-		var badge: String = "[★ 5/5 달성!]" if achieved else (("[◆ 2/5 달성 · %d/5]" % count) if half_ok else "[%d/5]" % count)
-		set_title.text = "T%d %s %s — %s\n  (%s)" % [tier_id, String(sdef["name"]), badge, String(sdef["desc"]), String(half_descs[tier_id])]
-		set_title.add_theme_font_size_override("font_size", f_head)
-		set_title.add_theme_color_override("font_color", Color("#86efac") if achieved else Color("#fcd34d"))
-		set_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sv.add_child(set_title)
+		var thdr := Label.new()
+		thdr.text = "T%d %s (%d/5) — %s" % [tier_id, String(sdef["name"]), count, String(sdef["desc"])]
+		thdr.add_theme_font_size_override("font_size", f_head)
+		thdr.add_theme_color_override("font_color", Color("#fde047") if achieved else Color("#fcd34d"))
+		thdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tv.add_child(thdr)
+
+		var grid := GridContainer.new()
+		grid.columns = 3 if is_p else 5
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		tv.add_child(grid)
 
 		var tier_prizes: Array[String] = PrizeCatalog.get_native_prizes_for_tier(tier_id)
 		for pid in tier_prizes:
 			var pdef: Dictionary = PrizeCatalog.PRIZES[pid]
 			var discovered: bool = IncrementalState.trophy_collection.has(pid)
-			var row_lbl := Label.new()
+			var best_v: String = String(IncrementalState.trophy_collection[pid].get("best_variant", "normal")) if discovered else "none"
+			var rim_c: Color = Color("#c084fc") if best_v == "holo" else (Color("#fde047") if best_v == "gold" else (Color("#d4a23c") if discovered else Color("#334155")))
+			var bg_c: Color = Color(0.14, 0.09, 0.24, 0.95) if best_v == "holo" else (Color(0.18, 0.13, 0.05, 0.95) if best_v == "gold" else (Color(0.09, 0.08, 0.16, 0.94) if discovered else Color(0.05, 0.05, 0.09, 0.90)))
+
+			var tile := PanelContainer.new()
+			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tile.add_theme_stylebox_override("panel", _make_brass_panel(bg_c, rim_c, 8))
+			grid.add_child(tile)
+
+			var vb := VBoxContainer.new()
+			vb.alignment = BoxContainer.ALIGNMENT_CENTER
+			vb.add_theme_constant_override("separation", 3)
+			tile.add_child(vb)
+
+			var icon_tex: Texture2D = _codex_icons.get(pid, _icon_trophy) as Texture2D
+			var tr := TextureRect.new()
+			tr.texture = icon_tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(68, 68) if is_p else Vector2(82, 82)
+			tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			tr.modulate = Color.WHITE if discovered else Color(0.24, 0.26, 0.34, 0.72)
+			vb.add_child(tr)
+
+			var n_lbl := Label.new()
+			n_lbl.text = String(pdef["name"]) if discovered else "??? (T%d)" % tier_id
+			n_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			n_lbl.add_theme_font_size_override("font_size", 11)
+			n_lbl.add_theme_color_override("font_color", Color("#fef08a") if best_v == "gold" else (Color("#e9d5ff") if best_v == "holo" else (Color("#f1f5f9") if discovered else Color("#64748b"))))
+			n_lbl.clip_text = true
+			vb.add_child(n_lbl)
+
+			var sub_lbl := Label.new()
 			if discovered:
-				var entry: Dictionary = IncrementalState.trophy_collection[pid]
-				var best_v: String = String(entry.get("best_variant", "normal"))
-				var v_kor: String = "◈◈ 홀로(×6)" if best_v == "holo" else ("★★ 골드(×3)" if best_v == "gold" else "[N] 일반(×1)")
 				var mult: float = float(PrizeCatalog.VARIANT_MULTS.get(best_v, 1.0))
 				var cps_val: float = float(pdef["base_cps"]) * mult
-				row_lbl.text = "  └─ %s [%s · %d회] | +%.1f/s | %s" % [
-					String(pdef["name"]),
-					v_kor,
-					int(entry.get("count", 1)),
-					cps_val,
-					String(pdef["buff_label"]),
-				]
-				row_lbl.add_theme_color_override("font_color", Color("#fde047") if best_v != "normal" else Color("#f5f5f4"))
+				var tag_v: String = "◈홀로" if best_v == "holo" else ("★골드" if best_v == "gold" else "일반")
+				sub_lbl.text = "%s · +%.1f/s" % [tag_v, cps_val]
+				sub_lbl.add_theme_color_override("font_color", rim_c)
 			else:
-				row_lbl.text = "  └─ [미발견 · T%d 캐비닛 출현] %s | 패시브: %s" % [tier_id, String(pdef["name"]), String(pdef["buff_label"])]
-				row_lbl.add_theme_color_override("font_color", Color("#78716c"))
-			row_lbl.add_theme_font_size_override("font_size", f_body)
-			row_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			if discovered:
-				var entry_v: String = String(IncrementalState.trophy_collection[pid].get("best_variant", "normal"))
-				var row_card := PanelContainer.new()
-				var sb_r := StyleBoxFlat.new()
-				sb_r.bg_color = Color(0.14, 0.09, 0.22, 0.85) if entry_v == "holo" else (Color(0.18, 0.13, 0.05, 0.85) if entry_v == "gold" else Color(0.08, 0.07, 0.06, 0.55))
-				sb_r.border_color = Color("#c084fc") if entry_v == "holo" else (Color("#fde047") if entry_v == "gold" else Color("#57534e"))
-				var bw: int = 3 if entry_v == "holo" else (2 if entry_v == "gold" else 1)
-				sb_r.set_border_width_all(bw)
-				sb_r.set_corner_radius_all(8 if entry_v == "holo" else (4 if entry_v == "gold" else 2))
-				sb_r.content_margin_left = 8; sb_r.content_margin_right = 8; sb_r.content_margin_top = 4; sb_r.content_margin_bottom = 4
-				row_card.add_theme_stylebox_override("panel", sb_r)
-				var hb_p := HBoxContainer.new()
-				hb_p.add_theme_constant_override("separation", 6)
-				row_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				hb_p.add_child(row_lbl)
-				var btn_info := Button.new()
-				btn_info.text = "상세"
-				_style_arcade_btn(btn_info, Color("#1e293b"), Color("#38bdf8"), Color("#e0f2fe"), 14 if is_p else 11)
-				btn_info.custom_minimum_size = Vector2(58, 49) if is_p else Vector2(46, 24)
-				var cap_pid: String = pid
-				btn_info.pressed.connect(func(): EventBus.trophy_inspected.emit(cap_pid))
-				hb_p.add_child(btn_info)
-				row_card.add_child(hb_p)
-				sv.add_child(row_card)
-			else:
-				sv.add_child(row_lbl)
+				sub_lbl.text = "미발견"
+				sub_lbl.add_theme_color_override("font_color", Color("#475569"))
+			sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			sub_lbl.add_theme_font_size_override("font_size", 10)
+			vb.add_child(sub_lbl)
 
+			if discovered:
+				var inspect_btn := Button.new()
+				inspect_btn.text = "3D 보기"
+				inspect_btn.custom_minimum_size = Vector2(0, 22)
+				_style_arcade_btn(inspect_btn, Color(0.12, 0.09, 0.20, 0.90), rim_c, Color("#fef9c3"), 10)
+				var pid_cap: String = pid
+				inspect_btn.pressed.connect(func():
+					EventBus.trophy_inspected.emit(pid_cap)
+				)
+				vb.add_child(inspect_btn)
 
 func _show_shift_summary(summary: Dictionary) -> void:
 	var can_double: bool = bool(summary.get("can_double_or_nothing", false))
