@@ -173,7 +173,20 @@ var _btn_prestige_tab: Button
 var _btn_collection_tab: Button
 var _btn_buy_all_upg: Button
 var _cat_base_labels: Dictionary = {}
-var _selected_cat: String = "torque"
+var _btn_tree_tab: Button
+var _upgrade_res_lbl: Label
+var _upgrade_scroll: ScrollContainer
+var _tree_split: BoxContainer
+var _tree_canvas: ArcaneUpgradeTreeCanvas
+var _tree_inspector_panel: PanelContainer
+var _insp_body_box: BoxContainer
+var _insp_icon: TextureRect
+var _insp_title_lbl: Label
+var _insp_prereq_lbl: Label
+var _insp_desc_lbl: Label
+var _insp_cost_lbl: Label
+var _insp_buy_btn: Button
+var _selected_cat: String = "tree"
 
 var _shift_modal: PanelContainer
 var _shift_title_lbl: Label
@@ -1865,30 +1878,38 @@ func _build_upgrade_modal() -> void:
 	_upgrade_modal.set_anchors_preset(Control.PRESET_CENTER)
 	_upgrade_modal.visible = false
 	_upgrade_modal.z_index = 22
-	_upgrade_modal.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(46.0, 42.0))
+	_upgrade_modal.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(36.0, 34.0))
 	add_child(_upgrade_modal)
 
 	var root_v := VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 10)
+	root_v.add_theme_constant_override("separation", 8)
 	_upgrade_modal.add_child(root_v)
 
+	# Row 1: Header (Icon + Title + Resources + Buy All + Close)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	root_v.add_child(header)
 	if _icon_upgrade != null:
-		header.add_child(_make_icon_rect(_icon_upgrade, 26))
+		header.add_child(_make_icon_rect(_icon_upgrade, 24))
 	_upgrade_title_lbl = Label.new()
-	_upgrade_title_lbl.text = "기계 개조 공방 · 스킬 트리 & 점포 확장"
+	_upgrade_title_lbl.text = "마법 집게 개조 트리"
 	_upgrade_title_lbl.add_theme_font_size_override("font_size", 19)
 	_upgrade_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 	_upgrade_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_upgrade_title_lbl)
+
+	_upgrade_res_lbl = Label.new()
+	_upgrade_res_lbl.text = "0 코인 · 0 고철"
+	_upgrade_res_lbl.add_theme_font_size_override("font_size", 13)
+	_upgrade_res_lbl.add_theme_color_override("font_color", Color("#fde68a"))
+	header.add_child(_upgrade_res_lbl)
+
 	_btn_buy_all_upg = Button.new()
 	_btn_buy_all_upg.name = "BuyAllAffordableButton"
 	_btn_buy_all_upg.text = "★ 일괄 개조"
-	_style_arcade_btn(_btn_buy_all_upg, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 14)
+	_style_arcade_btn(_btn_buy_all_upg, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 13)
 	if _icon_buy_all != null:
-		_set_btn_png_icon(_btn_buy_all_upg, _icon_buy_all, 18)
+		_set_btn_png_icon(_btn_buy_all_upg, _icon_buy_all, 16)
 	_btn_buy_all_upg.pressed.connect(func():
 		var n: int = IncrementalState.buy_all_affordable_upgrades()
 		if n > 0:
@@ -1901,76 +1922,268 @@ func _build_upgrade_modal() -> void:
 	var close_btn := Button.new()
 	_btn_upg_close = close_btn
 	close_btn.text = "닫기 [ESC]"
-	_style_arcade_btn(close_btn, Color("#3a2614"), Color("#f59e0b"), Color("#fef3c7"), 15)
+	_style_arcade_btn(close_btn, Color("#3a2614"), Color("#f59e0b"), Color("#fef3c7"), 14)
 	close_btn.pressed.connect(toggle_upgrade_modal)
 	header.add_child(close_btn)
 
-	# 6 Category Tabs (GridContainer 3x2 on PC, 2x3 on Portrait)
-	_upgrade_tabs_grid = GridContainer.new()
-	_upgrade_tabs_grid.columns = 3
-	_upgrade_tabs_grid.add_theme_constant_override("h_separation", 6)
-	_upgrade_tabs_grid.add_theme_constant_override("v_separation", 6)
-	root_v.add_child(_upgrade_tabs_grid)
-	var tabs := _upgrade_tabs_grid
-	for cat in UpgradeTreeData.CATEGORIES:
-		var cid: String = String(cat["id"])
-		var tb := Button.new()
-		tb.text = String(cat["label"])
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 36)
-		_style_arcade_btn(tb, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
-		if _cat_icons.has(cid) and _cat_icons[cid] != null:
-			_set_btn_png_icon(tb, _cat_icons[cid] as Texture2D, 20)
-		tb.pressed.connect(func():
-			_selected_cat = cid
-			_rebuild_upgrade_list()
-		)
-		tabs.add_child(tb)
-		_cat_buttons[cid] = tb
-		_cat_base_labels[cid] = String(cat["label"])
+	# Row 2: Clean 3-Mode Tabs (✦ 별자리 트리 | ★ 점포 확장 | ◆ 도감)
+	var mode_tabs := HBoxContainer.new()
+	mode_tabs.add_theme_constant_override("separation", 6)
+	root_v.add_child(mode_tabs)
 
-	# Special Tabs Row: Prestige Expansion + Trophy Collection / Set Bonuses
-	var special_tabs := HBoxContainer.new()
-	special_tabs.add_theme_constant_override("separation", 8)
-	root_v.add_child(special_tabs)
+	_btn_tree_tab = Button.new()
+	_btn_tree_tab.text = "✦ 별자리 트리"
+	_btn_tree_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_tree_tab.custom_minimum_size = Vector2(0, 34)
+	_btn_tree_tab.clip_text = true
+	_style_arcade_btn(_btn_tree_tab, Color("#451a03"), Color("#fde047"), Color("#fef08a"), 14)
+	if _icon_upgrade != null:
+		_set_btn_png_icon(_btn_tree_tab, _icon_upgrade, 18)
+	_btn_tree_tab.pressed.connect(func():
+		_selected_cat = "tree"
+		_rebuild_upgrade_list()
+	)
+	mode_tabs.add_child(_btn_tree_tab)
 
 	_btn_prestige_tab = Button.new()
-	_btn_prestige_tab.text = "★ 점포 확장 (환생 · 영구 개조)"
+	_btn_prestige_tab.text = "★ 점포 확장"
 	_btn_prestige_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_prestige_tab.custom_minimum_size = Vector2(0, 38)
+	_btn_prestige_tab.custom_minimum_size = Vector2(0, 34)
+	_btn_prestige_tab.clip_text = true
 	_style_arcade_btn(_btn_prestige_tab, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
 	if _icon_prestige != null:
-		_set_btn_png_icon(_btn_prestige_tab, _icon_prestige, 20)
+		_set_btn_png_icon(_btn_prestige_tab, _icon_prestige, 18)
 	_btn_prestige_tab.pressed.connect(func():
 		_selected_cat = "prestige"
 		_rebuild_upgrade_list()
 	)
-	special_tabs.add_child(_btn_prestige_tab)
+	mode_tabs.add_child(_btn_prestige_tab)
 
 	_btn_collection_tab = Button.new()
-	_btn_collection_tab.text = "◆ 도감·진열장 (15종 · 세트 버프)"
+	_btn_collection_tab.text = "◆ 도감"
 	_btn_collection_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_collection_tab.custom_minimum_size = Vector2(0, 38)
+	_btn_collection_tab.custom_minimum_size = Vector2(0, 34)
+	_btn_collection_tab.clip_text = true
 	_style_arcade_btn(_btn_collection_tab, Color("#1e293b"), Color("#38bdf8"), Color("#e0f2fe"), 14)
 	if _icon_trophy != null:
-		_set_btn_png_icon(_btn_collection_tab, _icon_trophy, 20)
+		_set_btn_png_icon(_btn_collection_tab, _icon_trophy, 18)
 	_btn_collection_tab.pressed.connect(func():
 		_selected_cat = "collection"
 		_rebuild_upgrade_list()
 	)
-	special_tabs.add_child(_btn_collection_tab)
+	mode_tabs.add_child(_btn_collection_tab)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root_v.add_child(scroll)
+	# Keep hidden legacy category grid reference null-safe
+	_upgrade_tabs_grid = null
+
+	# Row 3A: Arcane Constellation Node-Tree Split (Canvas + Inspector)
+	_tree_split = BoxContainer.new()
+	_tree_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tree_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tree_split.add_theme_constant_override("separation", 8)
+	root_v.add_child(_tree_split)
+
+	var canvas_holder := Control.new()
+	canvas_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	canvas_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	canvas_holder.size_flags_stretch_ratio = 2.45
+	_tree_split.add_child(canvas_holder)
+
+	_tree_canvas = ArcaneUpgradeTreeCanvas.new()
+	_tree_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tree_canvas.node_selected.connect(func(_nid: String, _is_evo: bool):
+		_refresh_tree_inspector()
+	)
+	_tree_canvas.node_buy_requested.connect(func(nid: String):
+		_buy_selected_tree_node(nid)
+	)
+	canvas_holder.add_child(_tree_canvas)
+
+	# Floating compact zoom controls (- | ◎ | +) at top-right of constellation canvas
+	var zoom_row := HBoxContainer.new()
+	zoom_row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	zoom_row.offset_left = -112.0
+	zoom_row.offset_right = -8.0
+	zoom_row.offset_top = 8.0
+	zoom_row.offset_bottom = 36.0
+	zoom_row.add_theme_constant_override("separation", 4)
+	canvas_holder.add_child(zoom_row)
+	for zspec in [["-", -0.14], ["◎", 0.0], ["+", 0.14]]:
+		var zb := Button.new()
+		zb.text = String(zspec[0])
+		zb.custom_minimum_size = Vector2(30, 28)
+		_style_arcade_btn(zb, Color(0.10, 0.07, 0.16, 0.88), Color("#b88e44"), Color("#fef08a"), 13)
+		var dv: float = float(zspec[1])
+		zb.pressed.connect(func():
+			if absf(dv) < 0.01:
+				_tree_canvas.reset_view(_is_portrait_ui())
+			else:
+				_tree_canvas.adjust_zoom(dv)
+		)
+		zoom_row.add_child(zb)
+
+	# Inspector Panel (Pinned Bottom on Mobile, Pinned Right on PC)
+	_tree_inspector_panel = PanelContainer.new()
+	_tree_inspector_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tree_inspector_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tree_inspector_panel.size_flags_stretch_ratio = 1.0
+	_tree_inspector_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.11, 0.08, 0.05, 0.96), Color("#d4a23c"), 10))
+	_tree_split.add_child(_tree_inspector_panel)
+
+	_insp_body_box = BoxContainer.new()
+	_insp_body_box.add_theme_constant_override("separation", 8)
+	_tree_inspector_panel.add_child(_insp_body_box)
+
+	var icon_frame := PanelContainer.new()
+	icon_frame.custom_minimum_size = Vector2(58, 58)
+	icon_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_frame.add_theme_stylebox_override("panel", _make_brass_panel(Color("#1e150b"), Color("#fde047"), 8))
+	_insp_body_box.add_child(icon_frame)
+
+	_insp_icon = TextureRect.new()
+	_insp_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_insp_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_insp_icon.custom_minimum_size = Vector2(44, 44)
+	icon_frame.add_child(_insp_icon)
+
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text_col.add_theme_constant_override("separation", 4)
+	_insp_body_box.add_child(text_col)
+
+	_insp_title_lbl = Label.new()
+	_insp_title_lbl.add_theme_font_size_override("font_size", 15)
+	_insp_title_lbl.add_theme_color_override("font_color", Color("#fde047"))
+	_insp_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_col.add_child(_insp_title_lbl)
+
+	_insp_prereq_lbl = Label.new()
+	_insp_prereq_lbl.add_theme_font_size_override("font_size", 11)
+	_insp_prereq_lbl.add_theme_color_override("font_color", Color("#86efac"))
+	_insp_prereq_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text_col.add_child(_insp_prereq_lbl)
+
+	_insp_desc_lbl = Label.new()
+	_insp_desc_lbl.add_theme_font_size_override("font_size", 12)
+	_insp_desc_lbl.add_theme_color_override("font_color", Color("#e7e5e4"))
+	_insp_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_insp_desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text_col.add_child(_insp_desc_lbl)
+
+	_insp_cost_lbl = Label.new()
+	_insp_cost_lbl.add_theme_font_size_override("font_size", 12)
+	_insp_cost_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+	text_col.add_child(_insp_cost_lbl)
+
+	_insp_buy_btn = Button.new()
+	_insp_buy_btn.text = "개조하기"
+	_insp_buy_btn.custom_minimum_size = Vector2(118, 48)
+	_insp_buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_style_arcade_btn(_insp_buy_btn, Color("#7f1d1d"), Color("#fde047"), Color("#fef9c3"), 15)
+	_insp_buy_btn.pressed.connect(func():
+		if _tree_canvas != null and not _tree_canvas.selected_is_evo:
+			_buy_selected_tree_node(_tree_canvas.selected_id)
+	)
+	_insp_body_box.add_child(_insp_buy_btn)
+
+	# Row 3B: Scroll List for Prestige & Collection tabs
+	_upgrade_scroll = ScrollContainer.new()
+	_upgrade_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_upgrade_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_upgrade_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_upgrade_scroll.visible = false
+	root_v.add_child(_upgrade_scroll)
 
 	_upgrade_list_box = VBoxContainer.new()
 	_upgrade_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_upgrade_list_box.add_theme_constant_override("separation", 10)
-	scroll.add_child(_upgrade_list_box)
+	_upgrade_scroll.add_child(_upgrade_list_box)
 
+
+func _buy_selected_tree_node(uid: String) -> void:
+	if IncrementalState.buy_upgrade(uid):
+		AudioManager.play_sfx("upgrade", 1.08, -4.0)
+		if _tree_canvas != null:
+			_tree_canvas.trigger_purchase_vfx(uid)
+		var udef: Dictionary = UpgradeTreeData.get_upgrade_def(uid)
+		_show_toast("★ %s Lv.%d 개조 완료!" % [String(udef.get("name", uid)), IncrementalState.get_upgrade_level(uid)], Color("#fde047"))
+		_rebuild_upgrade_list()
+
+
+func _refresh_tree_inspector() -> void:
+	if _tree_canvas == null or _insp_title_lbl == null:
+		return
+	var sid: String = _tree_canvas.selected_id
+	if _tree_canvas.selected_is_evo:
+		var edef: Dictionary = ClawEvolutionData.get_evolution(sid)
+		var unlocked: bool = IncrementalState.has_evolution(sid)
+		_insp_icon.texture = _icon_prestige if _icon_prestige != null else _icon_upgrade
+		_insp_title_lbl.text = "★ 진화: %s" % String(edef.get("name", sid))
+		var ra: String = String(edef.get("req_a", ""))
+		var rb: String = String(edef.get("req_b", ""))
+		var na: String = String(UpgradeTreeData.get_upgrade_def(ra).get("name", ra))
+		var nb: String = String(UpgradeTreeData.get_upgrade_def(rb).get("name", rb))
+		_insp_prereq_lbl.text = "✓ 진화 각성 완료!" if unlocked else "필요: %s Lv.%d + %s Lv.%d" % [na, int(edef.get("req_a_lv", 2)), nb, int(edef.get("req_b_lv", 2))]
+		_insp_prereq_lbl.add_theme_color_override("font_color", Color("#4ade80") if unlocked else Color("#fbbf24"))
+		_insp_desc_lbl.text = String(edef.get("desc", ""))
+		_insp_cost_lbl.text = "두 선행 개조 달성 시 자동 각성"
+		_insp_buy_btn.text = "각성 완료" if unlocked else "조건 미달"
+		_insp_buy_btn.disabled = true
+		_style_arcade_btn(_insp_buy_btn, Color("#14532d") if unlocked else Color("#1c1917"), Color("#4ade80") if unlocked else Color("#57534e"), Color("#dcfce7") if unlocked else Color("#a8a29e"), 14)
+		return
+
+	var u: Dictionary = UpgradeTreeData.get_upgrade_def(sid)
+	if u.is_empty():
+		u = UpgradeTreeData.UPGRADES[0]
+		sid = String(u["id"])
+		_tree_canvas.selected_id = sid
+	var lv: int = IncrementalState.get_upgrade_level(sid)
+	var max_lv: int = int(u["max_level"])
+	var cost: Dictionary = UpgradeTreeData.get_cost(sid, lv)
+	var prereq_id: String = String(u.get("prereq", ""))
+	var prereq_ok: bool = IncrementalState.is_prereq_met(sid)
+	var can_buy: bool = IncrementalState.can_buy_upgrade(sid)
+	var cid: String = String(u.get("category", "torque"))
+
+	_insp_icon.texture = _cat_icons.get(cid, _icon_upgrade) as Texture2D
+	_insp_title_lbl.text = "%s (Lv.%d/%d)" % [String(u["name"]), lv, max_lv]
+	if prereq_id.is_empty():
+		_insp_prereq_lbl.text = "✦ 기본 코어 연결 노드"
+		_insp_prereq_lbl.add_theme_color_override("font_color", Color("#93c5fd"))
+	else:
+		var req_name: String = String(UpgradeTreeData.get_upgrade_def(prereq_id).get("name", prereq_id))
+		if prereq_ok:
+			_insp_prereq_lbl.text = "✓ 선행 [%s] 달성" % req_name
+			_insp_prereq_lbl.add_theme_color_override("font_color", Color("#4ade80"))
+		else:
+			_insp_prereq_lbl.text = "잠김 · 선행 [%s Lv.1] 필요" % req_name
+			_insp_prereq_lbl.add_theme_color_override("font_color", Color("#f87171"))
+
+	var desc_txt: String = String(u["desc"])
+	var evos: Array[Dictionary] = ClawEvolutionData.get_recipes_for_upgrade(sid)
+	if not evos.is_empty():
+		desc_txt += "
+◆ 진화 연계: %s" % String(evos[0]["name"])
+	_insp_desc_lbl.text = desc_txt
+
+	if lv >= max_lv:
+		_insp_cost_lbl.text = "최대 레벨 달성 (MAX)"
+		_insp_buy_btn.text = "MAX"
+		_insp_buy_btn.disabled = true
+		_style_arcade_btn(_insp_buy_btn, Color("#713f12"), Color("#fde047"), Color("#fef08a"), 15)
+	else:
+		var c_str: String = "%d 코인" % int(cost["coins"])
+		if int(cost["scrap"]) > 0:
+			c_str += " · %d 고철" % int(cost["scrap"])
+		_insp_cost_lbl.text = "개조 비용: %s" % c_str
+		_insp_buy_btn.text = "개조하기" if can_buy else ("잠김" if not prereq_ok else "재화 부족")
+		_insp_buy_btn.disabled = not can_buy
+		if can_buy:
+			_style_arcade_btn(_insp_buy_btn, Color("#991b1b"), Color("#fde047"), Color("#fef9c3"), 15)
+		else:
+			_style_arcade_btn(_insp_buy_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 14)
 
 func _build_double_banner() -> void:
 	_double_banner = PanelContainer.new()
@@ -2434,16 +2647,36 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	var m_py: float = 56.0 if is_portrait else 58.0
 	for m_panel in [_upgrade_modal, _shift_modal, _settings_modal, _offline_modal, _trophy_inspect_panel]:
 		if m_panel != null:
-			m_panel.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(m_px, m_py))
-	var mod_w: float = (vp.x - 16.0) if is_portrait else minf(vp.x - 24.0, 840.0)
-	var mod_h: float = minf(vp.y - 96.0, 820.0) if is_portrait else minf(vp.y - 120.0, 580.0)
+			var px_use: float = (20.0 if is_portrait else 40.0) if m_panel == _upgrade_modal else m_px
+			var py_use: float = (28.0 if is_portrait else 38.0) if m_panel == _upgrade_modal else m_py
+			m_panel.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(px_use, py_use))
+	if _upgrade_modal != null:
+		_upgrade_modal.clip_contents = true
+	var mod_w: float = (vp.x - 8.0) if is_portrait else minf(vp.x - 24.0, 1100.0)
+	var mod_h: float = minf(vp.y - 24.0, 820.0) if is_portrait else minf(vp.y - 36.0, 668.0)
 	_upgrade_modal.offset_left = -mod_w * 0.5
 	_upgrade_modal.offset_right = mod_w * 0.5
 	_upgrade_modal.offset_top = -mod_h * 0.5
 	_upgrade_modal.offset_bottom = mod_h * 0.5
 	if _upgrade_title_lbl != null:
-		_upgrade_title_lbl.text = "마법 기계 개조 · 도감" if is_portrait else "마법 기계 개조 공방 · 도감 & 확장"
-		_upgrade_title_lbl.add_theme_font_size_override("font_size", 22)
+		_upgrade_title_lbl.text = "개조 트리" if is_portrait else "마법 집게 개조 트리"
+		_upgrade_title_lbl.add_theme_font_size_override("font_size", 16 if is_portrait else 20)
+	if _upgrade_res_lbl != null:
+		_upgrade_res_lbl.visible = not is_portrait
+	if _btn_upg_close != null:
+		_btn_upg_close.text = "X" if is_portrait else "닫기 [ESC]"
+		_btn_upg_close.custom_minimum_size = Vector2(36, 34) if is_portrait else Vector2(88, 34)
+	if _tree_split != null:
+		_tree_split.vertical = is_portrait
+	if _insp_body_box != null:
+		_insp_body_box.vertical = not is_portrait
+	if _tree_inspector_panel != null:
+		_tree_inspector_panel.custom_minimum_size = Vector2(0, 122) if is_portrait else Vector2(280, 0)
+	if _insp_buy_btn != null:
+		_insp_buy_btn.custom_minimum_size = Vector2(82, 46) if is_portrait else Vector2(0, 50)
+		_insp_buy_btn.size_flags_horizontal = Control.SIZE_SHRINK_END if is_portrait else Control.SIZE_EXPAND_FILL
+	if _tree_canvas != null and _upgrade_modal.visible:
+		_tree_canvas.call_deferred("fit_to_view", is_portrait)
 	if _upgrade_tabs_grid != null:
 		_upgrade_tabs_grid.columns = 2 if is_portrait else 3
 		for cid in _cat_buttons.keys():
@@ -2880,11 +3113,13 @@ func toggle_upgrade_modal() -> void:
 	_upgrade_modal.visible = not _upgrade_modal.visible
 	IncrementalState.is_upgrade_modal_open = _upgrade_modal.visible
 	if _upgrade_modal.visible:
-		if _selected_cat == "prestige" or _selected_cat == "collection":
-			_selected_cat = "torque"
+		if _selected_cat != "prestige" and _selected_cat != "collection":
+			_selected_cat = "tree"
 		_apply_responsive_layout()
 		_rebuild_upgrade_list()
-		_sync_modal_ux_state(_cat_buttons.get(_selected_cat, _btn_upg_close) as Control)
+		if _tree_canvas != null:
+			_tree_canvas.call_deferred("fit_to_view", _is_portrait_ui())
+		_sync_modal_ux_state(_btn_tree_tab if _btn_tree_tab != null else _btn_upg_close)
 	else:
 		_sync_modal_ux_state()
 
@@ -2923,7 +3158,7 @@ func _rebuild_upgrade_list() -> void:
 	if _btn_buy_all_upg != null:
 		var total_aff: int = IncrementalState.get_affordable_upgrade_count()
 		_btn_buy_all_upg.visible = total_aff > 0
-		_btn_buy_all_upg.text = "★ 일괄 개조 (%d)" % total_aff
+		_btn_buy_all_upg.text = ("★일괄(%d)" % total_aff) if _is_portrait_ui() else ("★ 일괄 개조 (%d)" % total_aff)
 
 	# Highlight active tab & show per-category affordable count badges
 	for cid in _cat_buttons.keys():
@@ -2946,18 +3181,35 @@ func _rebuild_upgrade_list() -> void:
 	elif p_aff > 0:
 		_btn_prestige_tab.text = ("★ 확장 (%d)" % p_aff) if is_p_tab else ("★ 점포 확장 (영구 개조 %d)" % p_aff)
 	else:
-		_btn_prestige_tab.text = "★ 점포 확장" if is_p_tab else "★ 점포 확장 (환생 · 영구 개조)"
+		_btn_prestige_tab.text = "★ 확장" if is_p_tab else "★ 점포 확장 (환생 · 영구 개조)"
 	_style_arcade_btn(_btn_prestige_tab, Color("#581c87") if p_active else Color("#2e1065"), Color("#fde047") if (pend_tok > 0 or p_aff > 0) else (Color("#f472b6") if p_active else Color("#c084fc")), Color("#fdf4ff"), 14)
 	var c_active: bool = (_selected_cat == "collection")
 	if _btn_collection_tab != null:
-		_btn_collection_tab.text = ("◆ 도감 (%d/%d)" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]) if is_p_tab else ("◆ 도감·진열장 (%d/%d · 세트 버프)" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()])
+		_btn_collection_tab.text = ("◆ 도감(%d)" % IncrementalState.trophy_collection.size()) if is_p_tab else ("◆ 도감·진열장 (%d/%d · 세트 버프)" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()])
 		_style_arcade_btn(_btn_collection_tab, Color("#0c4a6e") if c_active else Color("#1e293b"), Color("#fde047") if c_active else Color("#38bdf8"), Color("#f0f9ff"), 14)
+
+	if _upgrade_res_lbl != null:
+		_upgrade_res_lbl.text = "%d 코인 · %d 고철" % [int(IncrementalState.coins), int(IncrementalState.scrap)]
+	var t_active: bool = (_selected_cat != "prestige" and _selected_cat != "collection")
+	if _btn_tree_tab != null:
+		var tot_a: int = IncrementalState.get_affordable_upgrade_count()
+		_btn_tree_tab.text = (("✦ 트리(%d)" % tot_a) if tot_a > 0 else "✦ 트리") if is_p_tab else (("✦ 별자리 트리 (%d)" % tot_a) if tot_a > 0 else "✦ 별자리 트리")
+		_style_arcade_btn(_btn_tree_tab, Color("#451a03") if t_active else Color("#241b14"), Color("#fde047") if t_active else Color("#b88e44"), Color("#fef08a") if t_active else Color("#d6d3d1"), 14)
+	if _tree_split != null:
+		_tree_split.visible = t_active
+	if _upgrade_scroll != null:
+		_upgrade_scroll.visible = not t_active
 
 	if _selected_cat == "prestige":
 		_build_prestige_panel_contents()
 		return
 	if _selected_cat == "collection":
 		_build_collection_panel_contents()
+		return
+	if t_active:
+		_refresh_tree_inspector()
+		if _tree_canvas != null:
+			_tree_canvas.queue_redraw()
 		return
 
 	var items: Array[Dictionary] = UpgradeTreeData.get_upgrades_in_category(_selected_cat)
