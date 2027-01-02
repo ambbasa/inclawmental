@@ -27,42 +27,54 @@ static func build_prize_mesh(prize_id: String, variant: String = "normal") -> No
 				var pos := Vector3(cos(ang) * 0.38, sin(ang) * 0.38, 0.0)
 				_add_box(root, Vector3(0.11, 0.11, 0.14), pos, Vector3(0, 0, rad_to_deg(ang)), brass_mat)
 		"vintage_dice":
-			# Ancient Bronze Rune Cube
-			var rune_stone := _make_mat(Color("#4a3a2a"), 0.42, 0.55, variant)
-			var rune_gold := _make_emissive_mat(Color("#fcd34d"), variant)
-			_add_box(root, Vector3(0.48, 0.48, 0.48), Vector3.ZERO, Vector3(10, 22, 6), rune_stone)
-			_add_box(root, Vector3(0.50, 0.05, 0.50), Vector3.ZERO, Vector3(10, 22, 6), brass_mat)
-			_add_box(root, Vector3(0.05, 0.50, 0.50), Vector3.ZERO, Vector3(10, 22, 6), brass_mat)
-			for pip in [Vector3(0.0, 0.0, 0.248), Vector3(-0.12, 0.12, 0.248), Vector3(0.12, -0.12, 0.248), Vector3(0.248, 0.0, 0.0)]:
-				_add_sphere(root, 0.042, pip, rune_gold)
+			# Carved Antique Bronze Rune Cube with glowing gold engraved runes
+			var rune_bronze := _make_mat(Color("#6b5234"), 0.36, 0.72, variant)
+			var rune_core := _make_mat(Color("#2a2018"), 0.44, 0.48, variant)
+			var rune_gold := _make_emissive_mat(Color("#fde047"), variant)
+			_add_box(root, Vector3(0.48, 0.48, 0.48), Vector3.ZERO, Vector3(8, 20, 4), rune_bronze)
+			_add_box(root, Vector3(0.40, 0.40, 0.49), Vector3.ZERO, Vector3(8, 20, 4), rune_core)
+			_add_box(root, Vector3(0.49, 0.40, 0.40), Vector3.ZERO, Vector3(8, 20, 4), rune_core)
+			_add_box(root, Vector3(0.055, 0.28, 0.50), Vector3.ZERO, Vector3(8, 20, 4), rune_gold)
+			_add_box(root, Vector3(0.22, 0.055, 0.50), Vector3.ZERO, Vector3(8, 20, 26), rune_gold)
 		"velvet_duck":
-			# Emerald Arcane Mana Potion Flask
-			var em_liq := _make_emissive_mat(Color("#10b981"), variant)
-			var cork_m := _make_mat(Color("#785233"), 0.72, 0.05, variant)
-			_add_sphere(root, 0.27, Vector3(0.0, -0.08, 0.0), em_liq)
-			_add_torus(root, 0.22, 0.26, Vector3(0.0, -0.08, 0.0), Vector3.ZERO, brass_mat)
-			_add_cyl(root, 0.09, 0.12, 0.22, 12, Vector3(0.0, 0.22, 0.0), Vector3.ZERO, brass_mat)
-			_add_cyl(root, 0.075, 0.065, 0.11, 10, Vector3(0.0, 0.35, 0.0), Vector3.ZERO, cork_m)
+			# Luminous Emerald Alchemy Potion Bottle (translucent glass bulb + glowing liquid core + cork)
+			var em_core := _make_emissive_mat(Color("#34d399"), variant)
+			var glass_m := _make_mat(Color(0.55, 0.96, 0.80, 0.36), 0.06, 0.15, variant)
+			glass_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			glass_m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			var cork_m := _make_mat(Color("#8c5e3c"), 0.70, 0.05, variant)
+			_add_sphere(root, 0.18, Vector3(0.0, -0.09, 0.0), em_core)
+			_add_sphere(root, 0.28, Vector3(0.0, -0.08, 0.0), glass_m)
+			_add_cyl(root, 0.085, 0.115, 0.18, 12, Vector3(0.0, 0.22, 0.0), Vector3.ZERO, glass_m)
+			_add_torus(root, 0.085, 0.115, Vector3(0.0, 0.15, 0.0), Vector3.ZERO, brass_mat)
+			_add_cyl(root, 0.072, 0.062, 0.11, 10, Vector3(0.0, 0.34, 0.0), Vector3.ZERO, cork_m)
 		"pocket_compass":
-			# Antique Brass Arcane Pocket Compass
-			_add_cyl(root, 0.35, 0.35, 0.12, 20, Vector3.ZERO, Vector3(90, 0, 0), brass_mat)
-			_add_cyl(root, 0.27, 0.27, 0.135, 20, Vector3.ZERO, Vector3(90, 0, 0), _make_mat(Color("#1b2234"), 0.28, 0.35, variant))
-			_add_box(root, Vector3(0.045, 0.34, 0.16), Vector3.ZERO, Vector3(0, 0, -28), _make_emissive_mat(Color("#38bdf8"), variant))
-			_add_torus(root, 0.07, 0.10, Vector3(0.0, 0.39, 0.0), Vector3(90, 0, 0), brass_mat)
+			# Ornate Antique Gold Pocket Watch with warm ivory dial
+			_add_cyl(root, 0.36, 0.36, 0.12, 22, Vector3.ZERO, Vector3(90, 0, 0), brass_mat)
+			_add_cyl(root, 0.28, 0.28, 0.138, 22, Vector3.ZERO, Vector3(90, 0, 0), cream_mat)
+			_add_box(root, Vector3(0.036, 0.22, 0.155), Vector3(0.0, 0.06, 0.0), Vector3(0, 0, -24), dark_mat)
+			_add_box(root, Vector3(0.16, 0.032, 0.155), Vector3(0.04, 0.0, 0.0), Vector3(0, 0, 14), dark_mat)
+			_add_torus(root, 0.075, 0.105, Vector3(0.0, 0.41, 0.0), Vector3(90, 0, 0), brass_mat)
 		"clockwork_cat":
-			# Sapphire-Violet Nebula Crystal Orb
-			var neb_core := _make_emissive_mat(Color("#8b5cf6"), variant)
-			var neb_rim := _make_emissive_mat(Color("#38bdf8"), variant)
-			_add_sphere(root, 0.28, Vector3(0.0, 0.04, 0.0), neb_core)
-			_add_torus(root, 0.28, 0.31, Vector3(0.0, 0.04, 0.0), Vector3(62, 25, 0), neb_rim)
+			# Translucent Arcane Nebula Crystal Orb on Brass Pedestal
+			var neb_core := _make_emissive_mat(Color("#a855f7"), variant)
+			var neb_glass := _make_mat(Color(0.58, 0.48, 0.96, 0.34), 0.05, 0.18, variant)
+			neb_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			neb_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			var neb_rim := _make_emissive_mat(Color("#67e8f9"), variant)
+			_add_sphere(root, 0.17, Vector3(0.0, 0.04, 0.0), neb_core)
+			_add_sphere(root, 0.29, Vector3(0.0, 0.04, 0.0), neb_glass)
+			_add_torus(root, 0.21, 0.235, Vector3(0.0, 0.04, 0.0), Vector3(58, 25, 0), neb_rim)
 			_add_cyl(root, 0.18, 0.24, 0.11, 14, Vector3(0.0, -0.24, 0.0), Vector3.ZERO, brass_mat)
 		"iron_bear":
-			# Sapphire Obsidian Arcane Relic Cube
-			var obs_m := _make_mat(Color("#1e2436"), 0.32, 0.68, variant)
+			# Sapphire-Inlaid Obsidian Relic Cube with Brass Bezel
+			var obs_m := _make_mat(Color("#1e293b"), 0.30, 0.72, variant)
 			var sap_m := _make_emissive_mat(Color("#38bdf8"), variant)
 			_add_box(root, Vector3(0.46, 0.46, 0.46), Vector3.ZERO, Vector3(8, -18, 6), obs_m)
-			_add_sphere(root, 0.15, Vector3(0.0, 0.0, 0.18), sap_m)
-			_add_torus(root, 0.16, 0.20, Vector3(0.0, 0.0, 0.22), Vector3(90, 0, 0), brass_mat)
+			_add_box(root, Vector3(0.48, 0.05, 0.48), Vector3(0.0, 0.21, 0.0), Vector3(8, -18, 6), brass_mat)
+			_add_box(root, Vector3(0.48, 0.05, 0.48), Vector3(0.0, -0.21, 0.0), Vector3(8, -18, 6), brass_mat)
+			_add_sphere(root, 0.13, Vector3(0.0, 0.0, 0.21), sap_m)
+			_add_torus(root, 0.14, 0.18, Vector3(0.0, 0.0, 0.23), Vector3(90, 0, 0), brass_mat)
 		"brass_watch":
 			_add_cyl(root, 0.36, 0.36, 0.13, 22, Vector3.ZERO, Vector3(90, 0, 0), brass_mat)
 			_add_cyl(root, 0.29, 0.29, 0.145, 22, Vector3.ZERO, Vector3(90, 0, 0), cream_mat)

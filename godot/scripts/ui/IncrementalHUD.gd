@@ -1430,7 +1430,7 @@ func _update_drop_button_state() -> void:
 			_style_textured_circle_btn(_btn_drop, _tex_drop_ruby, Color("#d6d3d1"), 20, 0, Color(0.55, 0.50, 0.50, 0.88))
 		_:
 			_btn_drop.text = "내리기"
-			_style_textured_circle_btn(_btn_drop, _tex_drop_ruby, Color("#ffffff"), 28, 0)
+			_style_textured_circle_btn(_btn_drop, _tex_drop_ruby, Color("#fffdf5"), 27, 0, Color(1.08, 0.86, 0.86, 1.0))
 
 
 func _sync_dpad_vector() -> void:
@@ -2378,9 +2378,9 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 
 	# --- Wizard Overlays: Circular 43% 성공 Badge (offset clear of claw) + Grounded Baby Fire Dragon ---
 	if _success_badge_panel != null:
-		var b_sz: float = 84.0 if is_portrait else 88.0
-		var b_top: float = 264.0 if is_portrait else 230.0
-		var b_cx_off: float = 54.0 if is_portrait else 48.0
+		var b_sz: float = 82.0 if is_portrait else 86.0
+		var b_top: float = 258.0 if is_portrait else 226.0
+		var b_cx_off: float = 68.0 if is_portrait else 60.0
 		_success_badge_panel.offset_left = b_cx_off - b_sz * 0.5
 		_success_badge_panel.offset_right = b_cx_off + b_sz * 0.5
 		_success_badge_panel.offset_top = b_top
@@ -2416,10 +2416,10 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 				_familiar_shadow_rect.offset_bottom = -208.0
 			if _pc_familiar_shelf != null:
 				_pc_familiar_shelf.visible = true
-				_pc_familiar_shelf.offset_left = 128.0
-				_pc_familiar_shelf.offset_right = 382.0
-				_pc_familiar_shelf.offset_top = -222.0
-				_pc_familiar_shelf.offset_bottom = -204.0
+				_pc_familiar_shelf.offset_left = 136.0
+				_pc_familiar_shelf.offset_right = 376.0
+				_pc_familiar_shelf.offset_top = -224.0
+				_pc_familiar_shelf.offset_bottom = -202.0
 
 	if _btn_upg_close != null:
 		_btn_upg_close.text = "닫기" if compact_ctrl else "닫기 [ESC]"

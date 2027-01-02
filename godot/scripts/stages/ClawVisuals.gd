@@ -6,6 +6,9 @@ extends RefCounted
 
 var _stage: StageBase
 var _gantry_bar: MeshInstance3D
+var _gantry_carriage: Node3D
+var _claw_aim_halo: Node3D
+var _aim_halo_t: float = 0.0
 var _trolley_box: Node3D
 var _power_cord_mesh: MeshInstance3D
 var _power_cord_mat: ShaderMaterial
@@ -238,6 +241,72 @@ func build_gantry_and_console() -> void:
 	_gantry_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_gantry_bar.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_stage.add_child(_gantry_bar)
+
+	# Sculpted antique-brass gear carriage & twin cogwheels riding the gantry rail
+	_gantry_carriage = Node3D.new()
+	_gantry_carriage.name = "BrassGantryCarriage"
+	var carr_mat := _make_mat(Color("#b68b3e"), 0.28, 0.88)
+	var dark_brass := _make_mat(Color("#6b4e22"), 0.34, 0.84)
+	var cbox := MeshInstance3D.new()
+	var cbm := BoxMesh.new(); cbm.size = Vector3(0.30, 0.18, 0.24)
+	cbox.mesh = cbm; cbox.material_override = carr_mat
+	cbox.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_gantry_carriage.add_child(cbox)
+	for gx in [-0.14, 0.14]:
+		var gear := MeshInstance3D.new()
+		var gm := CylinderMesh.new(); gm.top_radius = 0.075; gm.bottom_radius = 0.075; gm.height = 0.04; gm.radial_segments = 12
+		gear.mesh = gm; gear.rotation_degrees = Vector3(90, 0, 0); gear.position = Vector3(gx, 0.08, 0.11)
+		gear.material_override = dark_brass
+		gear.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_gantry_carriage.add_child(gear)
+		var ghub := MeshInstance3D.new()
+		var ghm := TorusMesh.new(); ghm.inner_radius = 0.048; ghm.outer_radius = 0.078; ghm.rings = 12; ghm.ring_segments = 6
+		ghub.mesh = ghm; ghub.rotation_degrees = Vector3(90, 0, 0); ghub.position = Vector3(gx, 0.08, 0.125)
+		ghub.material_override = carr_mat
+		ghub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_gantry_carriage.add_child(ghub)
+	_stage.add_child(_gantry_carriage)
+
+	# Floating hair-thin tilted golden double-ring aiming reticle directly beneath claw prongs
+	_claw_aim_halo = Node3D.new()
+	_claw_aim_halo.name = "ClawGoldenAimHalo"
+	_claw_aim_halo.rotation_degrees = Vector3(18.0, 0.0, 0.0)
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	halo_mat.albedo_color = Color(1.0, 0.86, 0.42, 0.90)
+	var halo_soft := StandardMaterial3D.new()
+	halo_soft.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_soft.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_soft.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	halo_soft.albedo_color = Color(1.0, 0.92, 0.64, 0.52)
+	var outer_r := MeshInstance3D.new()
+	var orm := TorusMesh.new(); orm.inner_radius = 0.270; orm.outer_radius = 0.284; orm.rings = 32; orm.ring_segments = 6
+	outer_r.mesh = orm; outer_r.material_override = halo_mat
+	outer_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_claw_aim_halo.add_child(outer_r)
+	var inner_r := MeshInstance3D.new()
+	var irm := TorusMesh.new(); irm.inner_radius = 0.196; irm.outer_radius = 0.205; irm.rings = 28; irm.ring_segments = 6
+	inner_r.mesh = irm; inner_r.material_override = halo_soft
+	inner_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_claw_aim_halo.add_child(inner_r)
+	var center_dot := MeshInstance3D.new()
+	var cdm := SphereMesh.new(); cdm.radius = 0.022; cdm.height = 0.044; cdm.radial_segments = 8; cdm.rings = 4
+	center_dot.mesh = cdm; center_dot.material_override = halo_mat
+	center_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_claw_aim_halo.add_child(center_dot)
+	for ang_deg in [0.0, 90.0, 180.0, 270.0]:
+		var tick := MeshInstance3D.new()
+		var tkm := BoxMesh.new(); tkm.size = Vector3(0.065, 0.006, 0.010)
+		tick.mesh = tkm
+		var rad := deg_to_rad(ang_deg)
+		tick.position = Vector3(cos(rad) * 0.305, 0.0, sin(rad) * 0.305)
+		tick.rotation_degrees = Vector3(0.0, -ang_deg, 0.0)
+		tick.material_override = halo_mat
+		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_claw_aim_halo.add_child(tick)
+	_stage.add_child(_claw_aim_halo)
 
 	_trolley_box = Node3D.new()
 	_trolley_box.name = "BrassTrolley"
@@ -629,6 +698,15 @@ func _sync_interior_atmosphere(delta: float, carrying_prize: bool) -> void:
 
 func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool, com_locked: bool = false, timing_progress: float = -1.0, timing_perfect: bool = false) -> void:
 	_gantry_bar.position = Vector3(0.0, 2.52, trolley_pos.z)
+	if _gantry_carriage != null:
+		_gantry_carriage.position = Vector3(trolley_pos.x, 2.48, trolley_pos.z)
+	if _claw_aim_halo != null and claw_hub != null:
+		_aim_halo_t += delta
+		_claw_aim_halo.visible = (state == 0)
+		_claw_aim_halo.position = Vector3(claw_hub.position.x, claw_hub.position.y - 0.62, claw_hub.position.z)
+		_claw_aim_halo.rotation.y = _aim_halo_t * 0.45
+		var pulse: float = 0.96 + 0.05 * sin(_aim_halo_t * 3.0)
+		_claw_aim_halo.scale = Vector3(pulse, 1.0, pulse)
 	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
 	if _power_cord_mesh != null:
 		var cord_a := Vector3(-2.45 * 0.5 + 0.08, 2.68 + 0.07, -0.14)
@@ -813,7 +891,7 @@ func _apply_inclawmental_marquee(node: Node) -> void:
 					var gs := ShaderMaterial.new()
 					gs.shader = load("res://scripts/shaders/galaxy_backpanel.gdshader")
 					gs.set_shader_parameter("galaxy_tex", g_tex)
-					gs.set_shader_parameter("brightness", 0.56)
+					gs.set_shader_parameter("brightness", 0.78)
 					gs.set_shader_parameter("vignette_strength", 0.74)
 					mi.material_override = gs
 				else:

@@ -76,9 +76,10 @@ func build_multimeshes() -> void:
 	bot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	bot_mesh.surface_set_material(0, bot_mat)
 	_cap_bottom_mm = _make_mm("CapsuleBottomMM", bot_mesh, max_n, true)
+	_cap_bottom_mm.visible = false
 
 	var seam_mesh := TorusMesh.new()
-	seam_mesh.inner_radius = 0.972; seam_mesh.outer_radius = 1.016
+	seam_mesh.inner_radius = 0.985; seam_mesh.outer_radius = 1.008
 	seam_mesh.rings = rad_seg; seam_mesh.ring_segments = 6
 	var seam_mat := StandardMaterial3D.new()
 	seam_mat.albedo_color = Color("#cfa24c"); seam_mat.metallic = 0.78; seam_mat.roughness = 0.24
@@ -387,49 +388,39 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 			rb.add_child(v_lock)
 			_attach_rarity_beam(rb, Color("#fde047"), 1.05, 0.14)
 		elif is_bullion:
-			# Gleaming stepped solid 24K gold bullion ingot (instantly distinct from acrylic boxes)
-			var gold_mat := StandardMaterial3D.new()
-			gold_mat.albedo_color = Color("#f5b82e")
-			gold_mat.roughness = 0.18
-			gold_mat.metallic = 0.95
-			gold_mat.emission_enabled = true
-			gold_mat.emission = Color("#b45309")
-			gold_mat.emission_energy_multiplier = 0.35
+			# Luminous Golden Arcane Crystal Capsule (matches target hero relic!)
+			var brass_cup_mat := StandardMaterial3D.new()
+			brass_cup_mat.albedo_color = Color("#d4a23c")
+			brass_cup_mat.roughness = 0.20; brass_cup_mat.metallic = 0.92
+			var cup_mi := MeshInstance3D.new()
+			var cup_m := CylinderMesh.new(); cup_m.top_radius = bsize.x * 0.42; cup_m.bottom_radius = bsize.x * 0.34; cup_m.height = bsize.y * 0.26; cup_m.radial_segments = 16
+			cup_mi.mesh = cup_m; cup_mi.position = Vector3(0.0, -bsize.y * 0.35, 0.0); cup_mi.material_override = brass_cup_mat
+			cup_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(cup_mi)
 
-			var lower_ingot := MeshInstance3D.new()
-			var lm := BoxMesh.new()
-			lm.size = Vector3(bsize.x * 0.98, bsize.y * 0.54, bsize.z * 0.98)
-			lower_ingot.mesh = lm
-			lower_ingot.position = Vector3(0.0, -bsize.y * 0.23, 0.0)
-			lower_ingot.material_override = gold_mat
-			lower_ingot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(lower_ingot)
+			var dome_mi := MeshInstance3D.new()
+			var dm := CapsuleMesh.new(); dm.radius = bsize.x * 0.38; dm.height = bsize.y * 0.92; dm.radial_segments = 16; dm.rings = 6
+			dome_mi.mesh = dm; dome_mi.position = Vector3(0.0, 0.02, 0.0)
+			var dome_mat := StandardMaterial3D.new()
+			dome_mat.albedo_color = Color(1.0, 0.88, 0.45, 0.34)
+			dome_mat.roughness = 0.06; dome_mat.metallic = 0.15
+			dome_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			dome_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			dome_mat.emission_enabled = true; dome_mat.emission = Color("#fbbf24"); dome_mat.emission_energy_multiplier = 0.45
+			dome_mi.material_override = dome_mat
+			dome_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(dome_mi)
 
-			var upper_ingot := MeshInstance3D.new()
-			var um := BoxMesh.new()
-			um.size = Vector3(bsize.x * 0.82, bsize.y * 0.44, bsize.z * 0.78)
-			upper_ingot.mesh = um
-			upper_ingot.position = Vector3(0.0, bsize.y * 0.24, 0.0)
-			upper_ingot.material_override = gold_mat
-			upper_ingot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(upper_ingot)
-
-			var stamp_mi := MeshInstance3D.new()
-			var sm_b := BoxMesh.new()
-			sm_b.size = Vector3(bsize.x * 0.56, 0.014, bsize.z * 0.44)
-			stamp_mi.mesh = sm_b
-			stamp_mi.position = Vector3(0.0, bsize.y * 0.47, 0.0)
-			var stamp_mat := StandardMaterial3D.new()
-			stamp_mat.albedo_color = Color("#fef08a")
-			stamp_mat.roughness = 0.14
-			stamp_mat.metallic = 0.98
-			_attach_rarity_beam(rb, Color("#fbbf24"), 0.58, 0.095)
-			stamp_mat.emission_enabled = true
-			stamp_mat.emission = Color("#fde047")
-			stamp_mat.emission_energy_multiplier = 0.55
-			stamp_mi.material_override = stamp_mat
-			stamp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(stamp_mi)
+			var crystal_mi := MeshInstance3D.new()
+			var cm := BoxMesh.new(); cm.size = Vector3(bsize.x * 0.30, bsize.x * 0.30, bsize.x * 0.30)
+			crystal_mi.mesh = cm; crystal_mi.position = Vector3(0.0, 0.04, 0.0); crystal_mi.rotation_degrees = Vector3(45, 45, 0)
+			var crys_mat := StandardMaterial3D.new()
+			crys_mat.albedo_color = Color("#fef9c3"); crys_mat.roughness = 0.12; crys_mat.metallic = 0.35
+			crys_mat.emission_enabled = true; crys_mat.emission = Color("#fde047"); crys_mat.emission_energy_multiplier = 1.65
+			crystal_mi.material_override = crys_mat
+			crystal_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(crystal_mi)
+			_attach_rarity_beam(rb, Color("#fde047"), 0.58, 0.11)
 		else:
 			# Collector-grade clear acrylic showcase box with open-top brass frame so figurine shines through
 			var box_col: Color = cap_palette[idx % cap_palette.size()]
@@ -446,56 +437,19 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 			base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			rb.add_child(base_mi)
 
-			var box_mi := MeshInstance3D.new()
-			var box_mesh := BoxMesh.new()
-			box_mesh.size = Vector3(bsize.x * 0.94, bsize.y * 0.88, bsize.z * 0.94)
-			box_mi.mesh = box_mesh
-			box_mi.position = Vector3(0.0, 0.014, 0.0)
-			var box_mat := StandardMaterial3D.new()
-			box_mat.albedo_color = Color(0.55, 0.68, 0.92, 0.08)
-			box_mat.roughness = 0.06
-			box_mat.metallic = 0.12
-			box_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			box_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-			box_mi.material_override = box_mat
-			box_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(box_mi)
-
-			# Slim antique-bronze relic vitrine frame (minimal occlusion so 3D relic shines)
-			var frame_mat := StandardMaterial3D.new()
-			frame_mat.albedo_color = Color("#967236")
-			frame_mat.roughness = 0.28
-			frame_mat.metallic = 0.88
-			var bar_t: float = 0.011
-			var top_y: float = bsize.y * 0.5 - bar_t * 0.5
-			for sz in [-1.0, 1.0]:
-				var rail_x := MeshInstance3D.new()
-				var rxm := BoxMesh.new()
-				rxm.size = Vector3(bsize.x * 0.98, bar_t, bar_t)
-				rail_x.mesh = rxm
-				rail_x.position = Vector3(0.0, top_y, sz * (bsize.z * 0.49 - bar_t * 0.5))
-				rail_x.material_override = frame_mat
-				rail_x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				rb.add_child(rail_x)
-			for sx in [-1.0, 1.0]:
-				var rail_z := MeshInstance3D.new()
-				var rzm := BoxMesh.new()
-				rzm.size = Vector3(bar_t, bar_t, bsize.z * 0.94)
-				rail_z.mesh = rzm
-				rail_z.position = Vector3(sx * (bsize.x * 0.49 - bar_t * 0.5), top_y, 0.0)
-				rail_z.material_override = frame_mat
-				rail_z.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				rb.add_child(rail_z)
-			for sx in [-1.0, 1.0]:
-				for sz in [-1.0, 1.0]:
-					var strut := MeshInstance3D.new()
-					var stm := BoxMesh.new()
-					stm.size = Vector3(bar_t * 0.85, bsize.y * 0.92, bar_t * 0.85)
-					strut.mesh = stm
-					strut.position = Vector3(sx * (bsize.x * 0.48 - bar_t * 0.5), 0.0, sz * (bsize.z * 0.48 - bar_t * 0.5))
-					strut.material_override = frame_mat
-					strut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					rb.add_child(strut)
+			# Carved antique-bronze plinth rim under the open 3D relic (zero wireframe cage!)
+			var rim_mi := MeshInstance3D.new()
+			var rim_m := BoxMesh.new()
+			rim_m.size = Vector3(bsize.x * 0.92, 0.018, bsize.z * 0.92)
+			rim_mi.mesh = rim_m
+			rim_mi.position = Vector3(0.0, -bsize.y * 0.5 + 0.042, 0.0)
+			var rim_mat := StandardMaterial3D.new()
+			rim_mat.albedo_color = Color("#c89d4c")
+			rim_mat.roughness = 0.24
+			rim_mat.metallic = 0.90
+			rim_mi.material_override = rim_mat
+			rim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rb.add_child(rim_mi)
 	else:
 		var cs := CollisionShape3D.new()
 		var ss := SphereShape3D.new()
@@ -532,7 +486,7 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 	if pkey != "gold_bullion":
 		var lod_node := PrizeMeshFactory.build_prize_mesh(hid, "normal")
 		if lod_node != null:
-			var fig_scale: float = 0.36 if is_box else cap_r * 1.68
+			var fig_scale: float = 0.44 if is_box else cap_r * 1.92
 			lod_node.scale = Vector3.ONE * fig_scale
 			lod_node.position = Vector3(0.0, -0.02, 0.0) if is_box else Vector3(0.0, 0.0, 0.0)
 			rb.add_child(lod_node)
