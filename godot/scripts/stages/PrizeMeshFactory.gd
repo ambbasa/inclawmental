@@ -6,16 +6,67 @@ extends RefCounted
 ## both ClawPrizeSpawner (inside capsules/boxes) and TrophyShelf3D (on the 3D display shelf).
 
 
+static var _glb_cache: Dictionary = {}
+
+
+static func _load_glb_scene(asset_id: String) -> PackedScene:
+	if _glb_cache.has(asset_id):
+		return _glb_cache[asset_id] as PackedScene
+	var path := "res://assets/prizes/%s.glb" % asset_id
+	var ps: PackedScene = null
+	if ResourceLoader.exists(path):
+		ps = load(path) as PackedScene
+	_glb_cache[asset_id] = ps
+	return ps
+
+
+static func _apply_glb_settings(node: Node, variant: String, gold_mat: Material, holo_mat: Material) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if variant == "gold" and gold_mat != null:
+			mi.material_override = gold_mat
+		elif variant == "holo" and holo_mat != null:
+			mi.material_override = holo_mat
+	for ch in node.get_children():
+		_apply_glb_settings(ch, variant, gold_mat, holo_mat)
+
+
+static func build_golden_relic_capsule() -> Node3D:
+	var ps: PackedScene = _load_glb_scene("golden_relic_capsule")
+	if ps == null:
+		return null
+	var inst := ps.instantiate()
+	if inst is Node3D:
+		_apply_glb_settings(inst, "normal", null, null)
+		return inst as Node3D
+	return null
+
+
 static func build_prize_mesh(prize_id: String, variant: String = "normal") -> Node3D:
 	var root := Node3D.new()
 	root.name = "Prize_%s" % prize_id
 	var pdef: Dictionary = PrizeCatalog.PRIZES.get(prize_id, PrizeCatalog.PRIZES.get("brass_gear", {}))
 	var base_col: Color = pdef.get("color", Color("#f59e0b"))
+	var glow_mat: StandardMaterial3D = _make_emissive_mat(base_col, variant)
+
+	var ps: PackedScene = _load_glb_scene(prize_id)
+	if ps != null:
+		var inst := ps.instantiate()
+		if inst is Node3D:
+			var gold_mat: Material = _make_mat(Color("#fcd34d"), 0.16, 0.96, "gold") if variant == "gold" else null
+			var holo_mat: Material = _make_mat(Color("#67e8f9"), 0.12, 0.88, "holo") if variant == "holo" else null
+			_apply_glb_settings(inst, variant, gold_mat, holo_mat)
+			root.add_child(inst)
+			if variant == "gold":
+				_add_gold_star_crest(root, glow_mat)
+			elif variant == "holo":
+				_add_holo_prism_frame(root, glow_mat)
+			return root
 
 	var main_mat: StandardMaterial3D = _make_mat(base_col, 0.30, 0.65, variant)
 	var brass_mat: StandardMaterial3D = _make_mat(Color("#d4a84f"), 0.24, 0.88, variant)
 	var dark_mat: StandardMaterial3D = _make_mat(Color("#1e293b"), 0.42, 0.35, variant)
-	var glow_mat: StandardMaterial3D = _make_emissive_mat(base_col, variant)
 	var cream_mat: StandardMaterial3D = _make_mat(Color("#f8f3e6"), 0.38, 0.10, variant)
 
 	match prize_id:

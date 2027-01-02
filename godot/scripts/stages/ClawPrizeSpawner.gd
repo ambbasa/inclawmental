@@ -85,6 +85,7 @@ func build_multimeshes() -> void:
 	seam_mat.albedo_color = Color("#cfa24c"); seam_mat.metallic = 0.78; seam_mat.roughness = 0.24
 	seam_mesh.material = seam_mat
 	_cap_seam_mm = _make_mm("CapsuleSeamMM", seam_mesh, max_n, false)
+	_cap_seam_mm.visible = false
 
 	var top_mesh := _build_hollow_hemisphere_mesh(1.01, rad_seg, rings)
 	if ResourceLoader.exists("res://scripts/shaders/capsule_glass_dome.gdshader"):
@@ -388,39 +389,14 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 			rb.add_child(v_lock)
 			_attach_rarity_beam(rb, Color("#fde047"), 1.05, 0.14)
 		elif is_bullion:
-			# Luminous Golden Arcane Crystal Capsule (matches target hero relic!)
-			var brass_cup_mat := StandardMaterial3D.new()
-			brass_cup_mat.albedo_color = Color("#d4a23c")
-			brass_cup_mat.roughness = 0.20; brass_cup_mat.metallic = 0.92
-			var cup_mi := MeshInstance3D.new()
-			var cup_m := CylinderMesh.new(); cup_m.top_radius = bsize.x * 0.42; cup_m.bottom_radius = bsize.x * 0.34; cup_m.height = bsize.y * 0.26; cup_m.radial_segments = 16
-			cup_mi.mesh = cup_m; cup_mi.position = Vector3(0.0, -bsize.y * 0.35, 0.0); cup_mi.material_override = brass_cup_mat
-			cup_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(cup_mi)
-
-			var dome_mi := MeshInstance3D.new()
-			var dm := CapsuleMesh.new(); dm.radius = bsize.x * 0.38; dm.height = bsize.y * 0.92; dm.radial_segments = 16; dm.rings = 6
-			dome_mi.mesh = dm; dome_mi.position = Vector3(0.0, 0.02, 0.0)
-			var dome_mat := StandardMaterial3D.new()
-			dome_mat.albedo_color = Color(1.0, 0.88, 0.45, 0.34)
-			dome_mat.roughness = 0.06; dome_mat.metallic = 0.15
-			dome_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			dome_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-			dome_mat.emission_enabled = true; dome_mat.emission = Color("#fbbf24"); dome_mat.emission_energy_multiplier = 0.45
-			dome_mi.material_override = dome_mat
-			dome_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(dome_mi)
-
-			var crystal_mi := MeshInstance3D.new()
-			var cm := BoxMesh.new(); cm.size = Vector3(bsize.x * 0.30, bsize.x * 0.30, bsize.x * 0.30)
-			crystal_mi.mesh = cm; crystal_mi.position = Vector3(0.0, 0.04, 0.0); crystal_mi.rotation_degrees = Vector3(45, 45, 0)
-			var crys_mat := StandardMaterial3D.new()
-			crys_mat.albedo_color = Color("#fef9c3"); crys_mat.roughness = 0.12; crys_mat.metallic = 0.35
-			crys_mat.emission_enabled = true; crys_mat.emission = Color("#fde047"); crys_mat.emission_energy_multiplier = 1.65
-			crystal_mi.material_override = crys_mat
-			crystal_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(crystal_mi)
-			_attach_rarity_beam(rb, Color("#fde047"), 0.58, 0.11)
+			# Sculpted PBR Golden Arcane Relic Capsule GLB (matches target hero relic!)
+			var relic_cap: Node3D = PrizeMeshFactory.build_golden_relic_capsule()
+			if relic_cap != null:
+				var r_sc: float = maxf(bsize.x, bsize.y) * 1.48
+				relic_cap.scale = Vector3.ONE * r_sc
+				relic_cap.position = Vector3(0.0, 0.02, 0.0)
+				rb.add_child(relic_cap)
+			_attach_rarity_beam(rb, Color("#fde047"), 0.62, 0.12)
 		else:
 			# Collector-grade clear acrylic showcase box with open-top brass frame so figurine shines through
 			var box_col: Color = cap_palette[idx % cap_palette.size()]
@@ -476,7 +452,7 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 	if pkey != "gold_bullion":
 		var lod_node := PrizeMeshFactory.build_prize_mesh(hid, "normal")
 		if lod_node != null:
-			var fig_scale: float = 0.44 if is_box else cap_r * 1.92
+			var fig_scale: float = 0.49 if is_box else cap_r * 2.02
 			lod_node.scale = Vector3.ONE * fig_scale
 			lod_node.position = Vector3(0.0, -0.02, 0.0) if is_box else Vector3(0.0, 0.0, 0.0)
 			rb.add_child(lod_node)
