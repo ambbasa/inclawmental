@@ -53,6 +53,8 @@ var _voltage_is_low: bool = false
 var _voltage_ratio: float = 1.0
 var _voltage_blink_t: float = 0.0
 var _acrylic_body: StaticBody3D
+var _cabinet_exterior_meshes: Array[MeshInstance3D] = []
+var _backwall_mesh: MeshInstance3D = null
 var _chute_portal_root: Node3D
 var _chute_portal_outer: MeshInstance3D
 var _chute_portal_inner: MeshInstance3D
@@ -992,14 +994,26 @@ func _apply_inclawmental_marquee(node: Node) -> void:
 					g_mat.emission = Color(0.58, 0.52, 0.85)
 					g_mat.emission_energy_multiplier = 0.20
 					mi.material_override = g_mat
-			# Slightly oversize visual backpanel so galaxy fills the 2D frame window edge-to-edge on all aspect ratios
+			_backwall_mesh = mi
+			# Slightly oversize visual backpanel in front 2D-frame mode so galaxy fills edge-to-edge
 			mi.scale = Vector3(1.18, 1.18, 1.0)
 			mi.visible = true
 		else:
-			# Hide all exterior & ceiling cabinet meshes (pillars, roof, ceiling lamps, marquee, console, lower body)
+			# Keep exterior 3D cabinet meshes hidden in front 2D-frame mode, show when orbiting in 3D!
+			_cabinet_exterior_meshes.append(mi)
 			mi.visible = false
 	for c in node.get_children():
 		_apply_inclawmental_marquee(c)
+
+
+func set_exterior_3d_visible(show: bool) -> void:
+	for mi in _cabinet_exterior_meshes:
+		if is_instance_valid(mi):
+			mi.visible = show
+	if is_instance_valid(_glass_pane):
+		_glass_pane.visible = show
+	if is_instance_valid(_backwall_mesh):
+		_backwall_mesh.scale = Vector3.ONE if show else Vector3(1.18, 1.18, 1.0)
 
 
 func _strip_glb_shadows(node: Node) -> void:

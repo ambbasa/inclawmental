@@ -36,6 +36,7 @@ var _cam_yaw_cur: float = 0.0
 var _cam_pitch_cur: float = 0.0
 var _cam_dragging: bool = false
 var _cam_drag_last: Vector2 = Vector2.ZERO
+var _last_angled_3d: bool = false
 var _base_fov: float = 50.0
 var _fov_punch: float = 0.0
 var _evo_reveal_timer: float = 0.0
@@ -79,18 +80,22 @@ func toggle_side_view() -> void:
 	EventBus.toast_requested.emit("측면 조준 시점" if _side_view else "정면 아케이드 시점", Color("#fcd34d"))
 
 
+func _is_angled_3d_view() -> bool:
+	return _side_view or absf(_cam_yaw_deg) > 0.5 or absf(_cam_pitch_deg) > 0.5 or absf(_cam_yaw_cur) > 0.5 or absf(_cam_pitch_cur) > 0.5
+
+
 func set_camera_preset(preset: String) -> void:
 	_side_view = false
 	match preset:
 		"left":
-			_cam_yaw_deg = -34.0
-			_cam_pitch_deg = 6.0
+			_cam_yaw_deg = -36.0
+			_cam_pitch_deg = 8.0
 		"right":
-			_cam_yaw_deg = 34.0
-			_cam_pitch_deg = 6.0
+			_cam_yaw_deg = 36.0
+			_cam_pitch_deg = 8.0
 		"top":
 			_cam_yaw_deg = 0.0
-			_cam_pitch_deg = 24.0
+			_cam_pitch_deg = 28.0
 		_:
 			_cam_yaw_deg = 0.0
 			_cam_pitch_deg = 0.0
@@ -128,11 +133,19 @@ func _update_responsive_camera() -> void:
 		if target_bg != null and _backdrop_rect.texture != target_bg:
 			_backdrop_rect.texture = target_bg
 	_update_frame_overlay(is_portrait)
+	var angled_3d: bool = _is_angled_3d_view()
+	if claw_stage != null and claw_stage.visuals != null:
+		claw_stage.visuals.set_exterior_3d_visible(angled_3d)
 	if _side_view:
 		camera.keep_aspect = Camera3D.KEEP_WIDTH if is_portrait else Camera3D.KEEP_HEIGHT
 		_base_fov = 46.0 if is_portrait else 48.0
 		_base_cam_pos = Vector3(3.15, 1.32, 0.08) if is_portrait else Vector3(3.45, 1.24, 0.08)
 		_cam_target = Vector3(0.0, 0.90, 0.08) if is_portrait else Vector3(0.0, 0.82, 0.08)
+	elif angled_3d:
+		camera.keep_aspect = Camera3D.KEEP_WIDTH if is_portrait else Camera3D.KEEP_HEIGHT
+		_base_fov = 44.0 if is_portrait else 45.0
+		_base_cam_pos = Vector3(0.0, 1.36, 6.35) if is_portrait else Vector3(0.0, 1.32, 7.45)
+		_cam_target = Vector3(0.0, 1.22, 0.0) if is_portrait else Vector3(0.0, 1.16, 0.0)
 	else:
 		# Mathematically align 3D interior to the exact 2D frame transparent window across all aspect ratios
 		var vp: Vector2 = get_viewport().get_visible_rect().size
@@ -182,6 +195,10 @@ func _process(delta: float) -> void:
 	var real_dt: float = minf(delta / maxf(Engine.time_scale, 0.0001), 0.05)
 	_cam_yaw_cur = lerpf(_cam_yaw_cur, _cam_yaw_deg, clampf(real_dt * 10.0, 0.0, 1.0))
 	_cam_pitch_cur = lerpf(_cam_pitch_cur, _cam_pitch_deg, clampf(real_dt * 10.0, 0.0, 1.0))
+	var now_angled: bool = _is_angled_3d_view()
+	if now_angled != _last_angled_3d:
+		_last_angled_3d = now_angled
+		_update_responsive_camera()
 	var cam_base := _base_cam_pos
 	var cam_look := _cam_target
 	var cam_fov := _base_fov
@@ -249,7 +266,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		var st_ev := event as InputEventScreenTouch
-		if st_ev.pressed and _window_screen_rect.has_point(st_ev.position):
+		if st_ev.pressed and (_is_angled_3d_view() or _window_screen_rect.has_point(st_ev.position)):
 			_cam_dragging = true
 			_cam_drag_last = st_ev.position
 		elif not st_ev.pressed:
@@ -262,7 +279,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var mb_orb := event as InputEventMouseButton
-		if mb_orb.pressed and _window_screen_rect.has_point(mb_orb.position):
+		if mb_orb.pressed and (_is_angled_3d_view() or _window_screen_rect.has_point(mb_orb.position)):
 			_cam_dragging = true
 			_cam_drag_last = mb_orb.position
 		elif not mb_orb.pressed:
@@ -556,8 +573,10 @@ func _update_frame_overlay(is_portrait: bool) -> void:
 		Vector2(pos_x + wx * scale_f, pos_y + wy * scale_f),
 		Vector2(ww * scale_f, wh * scale_f)
 	)
+	var angled_3d: bool = _is_angled_3d_view()
+	_frame_rect.visible = not angled_3d
 	if _window_clip != null and vp_view != null:
-		if _side_view:
+		if angled_3d:
 			_window_clip.position = Vector2.ZERO
 			_window_clip.size = vp
 			vp_view.position = Vector2.ZERO
