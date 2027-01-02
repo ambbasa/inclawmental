@@ -1,25 +1,23 @@
 class_name ArcadeVirtualJoystick
 extends Control
 
-## Ornate brass D-pad + 360-degree analog thumb-disc arcade controller.
-## Works seamlessly with mobile multi-touch drag, directional tap, and desktop mouse drag.
-## Emits smooth normalized/proportional Vector2 in [-1, 1] x [-1, 1] with radial deadzone.
+## Wizard Tower Chunky Gold Cross D-Pad / 360-degree Analog Joystick.
+## Supports multi-touch drag on mobile browsers and mouse drag on desktop.
 
 signal move_changed(vec: Vector2)
 signal stick_engaged()
 
 const DEADZONE := 0.12
 
-var _active_touch_idx: int = -1
+var _touch_index: int = -1
 var _mouse_dragging: bool = false
-var _knob_offset: Vector2 = Vector2.ZERO
-var _move_vec: Vector2 = Vector2.ZERO
+var _move_vec := Vector2.ZERO
+var _knob_norm := Vector2.ZERO
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	resized.connect(queue_redraw)
-	queue_redraw()
+	custom_minimum_size = Vector2(96, 96)
 
 
 func get_move_vector() -> Vector2:
@@ -27,64 +25,38 @@ func get_move_vector() -> Vector2:
 
 
 func is_engaged() -> bool:
-	return _active_touch_idx != -1 or _mouse_dragging
+	return _touch_index != -1 or _mouse_dragging
 
 
 func reset_stick() -> void:
-	var changed: bool = (_move_vec != Vector2.ZERO) or (_knob_offset != Vector2.ZERO)
-	_active_touch_idx = -1
+	_touch_index = -1
 	_mouse_dragging = false
-	_knob_offset = Vector2.ZERO
-	_move_vec = Vector2.ZERO
-	if changed:
+	if _move_vec != Vector2.ZERO or _knob_norm != Vector2.ZERO:
+		_move_vec = Vector2.ZERO
+		_knob_norm = Vector2.ZERO
 		move_changed.emit(Vector2.ZERO)
 		queue_redraw()
 
 
-func _get_base_radius() -> float:
-	return maxf(24.0, minf(size.x, size.y) * 0.45)
-
-
-func _get_max_travel() -> float:
-	return maxf(18.0, _get_base_radius() * 0.56)
-
-
-func _update_from_local_pos(local_pos: Vector2) -> void:
-	var center: Vector2 = size * 0.5
-	var delta: Vector2 = local_pos - center
-	var max_r: float = _get_max_travel()
-	var dist: float = delta.length()
-	var clamped: Vector2 = delta if dist <= max_r else (delta / dist) * max_r
-	_knob_offset = clamped
-	var ratio: float = clampf(dist / max_r, 0.0, 1.0)
-	if ratio < DEADZONE:
-		_move_vec = Vector2.ZERO
-	else:
-		var scaled: float = (ratio - DEADZONE) / (1.0 - DEADZONE)
-		_move_vec = (clamped / maxf(clamped.length(), 0.0001)) * scaled
-	move_changed.emit(_move_vec)
-	queue_redraw()
-
-
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		var st: InputEventScreenTouch = event as InputEventScreenTouch
+		var st := event as InputEventScreenTouch
 		if st.pressed:
-			if _active_touch_idx == -1:
-				_active_touch_idx = st.index
+			if _touch_index == -1:
+				_touch_index = st.index
 				stick_engaged.emit()
 				_update_from_local_pos(st.position)
 				accept_event()
-		elif st.index == _active_touch_idx:
+		elif st.index == _touch_index:
 			reset_stick()
 			accept_event()
 	elif event is InputEventScreenDrag:
-		var sd: InputEventScreenDrag = event as InputEventScreenDrag
-		if sd.index == _active_touch_idx:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _touch_index:
 			_update_from_local_pos(sd.position)
 			accept_event()
 	elif event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event as InputEventMouseButton
+		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_mouse_dragging = true
@@ -96,60 +68,91 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 	elif event is InputEventMouseMotion:
 		if _mouse_dragging:
-			var mm: InputEventMouseMotion = event as InputEventMouseMotion
-			_update_from_local_pos(mm.position)
+			_update_from_local_pos((event as InputEventMouseMotion).position)
 			accept_event()
+
+
+func _update_from_local_pos(pos: Vector2) -> void:
+	var center: Vector2 = size * 0.5
+	var max_r: float = maxf(18.0, minf(size.x, size.y) * 0.36)
+	var delta: Vector2 = pos - center
+	var dist: float = delta.length()
+	var clamped: Vector2 = delta if dist <= max_r else (delta / dist) * max_r
+	_knob_norm = clamped / max_r
+	var mag: float = _knob_norm.length()
+	var next_move := Vector2.ZERO
+	if mag >= DEADZONE:
+		var scaled: float = clampf((mag - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
+		next_move = _knob_norm.normalized() * scaled
+	if next_move.distance_squared_to(_move_vec) > 0.0001:
+		_move_vec = next_move
+		move_changed.emit(_move_vec)
+	queue_redraw()
 
 
 func _draw() -> void:
 	var center: Vector2 = size * 0.5
-	var base_r: float = _get_base_radius()
-	var engaged: bool = is_engaged()
+	var r: float = minf(size.x, size.y) * 0.47
+	if r < 10.0:
+		return
 
-	# Soft drop shadow under brass D-pad plate
-	draw_circle(center + Vector2(0.0, 4.0), base_r * 0.94, Color(0.02, 0.01, 0.005, 0.62))
+	# 1. Outer recessed dark circular well + thick antique-gold bezel
+	draw_circle(center + Vector2(0, 2.0), r + 1.0, Color(0.02, 0.012, 0.008, 0.85))
+	draw_circle(center, r, Color("#24170e"))
+	draw_arc(center, r, 0.0, TAU, 48, Color("#c89d4c"), maxf(3.0, r * 0.095), true)
+	draw_arc(center, r * 0.88, 0.0, TAU, 48, Color("#573d1a"), maxf(1.5, r * 0.035), true)
+	draw_circle(center, r * 0.85, Color(0.09, 0.06, 0.04, 0.96))
 
-	# Outer recessed dark bronze ring
-	draw_circle(center, base_r * 0.92, Color("#2a1d11"))
-	draw_arc(center, base_r * 0.92, 0.0, TAU, 48, Color("#c89d4c") if engaged else Color("#9a7636"), 2.5, true)
-	draw_circle(center, base_r * 0.84, Color(0.11, 0.08, 0.05, 0.94))
+	# 2. Chunky gold '+' cross arms (matching Wizard Tower console)
+	var arm_len: float = r * 0.72
+	var arm_half_w: float = r * 0.24
+	var active_col := Color("#f5cb66")
+	var gold_base := Color("#c69238")
+	var gold_rim := Color("#f3cf74")
+	var gold_dark := Color("#5c3e14")
 
-	# 4 Ornate Brass Directional Petals (Up, Down, Left, Right)
+	# Drop shadow under cross
+	var h_shadow := Rect2(center.x - arm_len, center.y - arm_half_w + 2.5, arm_len * 2.0, arm_half_w * 2.0)
+	var v_shadow := Rect2(center.x - arm_half_w, center.y - arm_len + 2.5, arm_half_w * 2.0, arm_len * 2.0)
+	draw_rect(h_shadow, Color(0.02, 0.01, 0.005, 0.82), true)
+	draw_rect(v_shadow, Color(0.02, 0.01, 0.005, 0.82), true)
+
+	# Horizontal & vertical solid gold cross bars
+	var h_rect := Rect2(center.x - arm_len, center.y - arm_half_w, arm_len * 2.0, arm_half_w * 2.0)
+	var v_rect := Rect2(center.x - arm_half_w, center.y - arm_len, arm_half_w * 2.0, arm_len * 2.0)
+	draw_rect(h_rect, gold_base, true)
+	draw_rect(v_rect, gold_base, true)
+	draw_rect(h_rect, gold_rim, false, maxf(1.8, r * 0.04))
+	draw_rect(v_rect, gold_rim, false, maxf(1.8, r * 0.04))
+	# Cover inner seam of cross cleanly
+	var mid_box := Rect2(center.x - arm_half_w + 1.0, center.y - arm_half_w + 1.0, (arm_half_w - 1.0) * 2.0, (arm_half_w - 1.0) * 2.0)
+	draw_rect(mid_box, gold_base, true)
+
+	# Directional active highlights & engraved dark triangles
 	var dirs: Array[Vector2] = [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
+	var tri_r: float = r * 0.115
 	for d in dirs:
-		var perp: Vector2 = Vector2(-d.y, d.x)
-		var align_dot: float = _move_vec.dot(d)
-		var lit: bool = align_dot > 0.30
-		var p_fill: Color = Color("#d9a94e") if lit else Color("#8f6c35")
-		var p_rim: Color = Color("#fef08a") if lit else Color("#d4a84f")
-		var p_inner: Vector2 = center + d * (base_r * 0.34)
-		var p_mid: Vector2 = center + d * (base_r * 0.84)
-		var p_tip: Vector2 = center + d * (base_r * 1.04)
-		var w_in: float = base_r * 0.22
-		var w_out: float = base_r * 0.30
-		var poly := PackedVector2Array([
-			p_inner - perp * w_in,
-			p_mid - perp * w_out,
-			p_tip,
-			p_mid + perp * w_out,
-			p_inner + perp * w_in,
+		var dot_v: float = _move_vec.dot(d)
+		var lit: bool = dot_v > 0.30
+		if lit:
+			var hi_c: Vector2 = center + d * (arm_len * 0.62)
+			var hi_sz: Vector2 = Vector2(arm_half_w * 1.65, arm_len * 0.62) if absf(d.y) > 0.5 else Vector2(arm_len * 0.62, arm_half_w * 1.65)
+			draw_rect(Rect2(hi_c - hi_sz * 0.5, hi_sz), active_col, true)
+		var perp := Vector2(-d.y, d.x)
+		var tip: Vector2 = center + d * (arm_len * 0.84)
+		var base_c: Vector2 = center + d * (arm_len * 0.56)
+		var tri := PackedVector2Array([
+			tip,
+			base_c + perp * tri_r,
+			base_c - perp * tri_r,
 		])
-		draw_colored_polygon(poly, p_fill)
-		draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[4], poly[0]]), p_rim, 2.0, true)
+		draw_colored_polygon(tri, Color("#1c1108") if not lit else Color("#38bdf8"))
 
-		# Engraved directional chevron inside each petal
-		var a_tip: Vector2 = center + d * (base_r * 0.84)
-		var a_base: Vector2 = center + d * (base_r * 0.62)
-		var a_col: Color = Color("#3b2308") if lit else Color("#2a190a")
-		draw_colored_polygon(PackedVector2Array([a_tip, a_base + perp * (base_r * 0.13), a_base - perp * (base_r * 0.13)]), a_col)
-
-	# Center brass socket & movable domed thumb-disc
-	draw_circle(center, base_r * 0.36, Color("#1f150c"))
-	draw_arc(center, base_r * 0.36, 0.0, TAU, 32, Color("#b88e44"), 2.0, true)
-
-	var knob_pos: Vector2 = center + _knob_offset * 0.62
-	var knob_r: float = maxf(14.0, base_r * 0.30)
-	draw_circle(knob_pos + Vector2(0.0, 2.5), knob_r, Color(0.02, 0.01, 0.0, 0.55))
-	draw_circle(knob_pos, knob_r, Color("#b68b42") if engaged else Color("#8a662e"))
-	draw_arc(knob_pos, knob_r, 0.0, TAU, 32, Color("#fde047") if engaged else Color("#d4a84f"), 2.2, true)
-	draw_circle(knob_pos + Vector2(-knob_r * 0.26, -knob_r * 0.26), knob_r * 0.28, Color(1.0, 0.94, 0.78, 0.45))
+	# 3. Domed central thumb-nub (shifts subtly toward drag direction)
+	var nub_pos: Vector2 = center + _knob_norm * (r * 0.14)
+	var nub_r: float = r * 0.21
+	draw_circle(nub_pos + Vector2(0, 2.0), nub_r, Color(0.03, 0.02, 0.01, 0.65))
+	draw_circle(nub_pos, nub_r, gold_dark)
+	draw_circle(nub_pos, nub_r * 0.86, Color("#dfa945") if is_engaged() else Color("#c9963a"))
+	draw_arc(nub_pos, nub_r, 0.0, TAU, 28, gold_rim, maxf(1.5, r * 0.035), true)
+	draw_circle(nub_pos + Vector2(-nub_r * 0.26, -nub_r * 0.26), nub_r * 0.24, Color(1.0, 0.96, 0.80, 0.50))

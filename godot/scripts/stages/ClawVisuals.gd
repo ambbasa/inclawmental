@@ -792,6 +792,8 @@ func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:
 	inst.scale = scl
 	_strip_glb_shadows(inst)
 	_apply_inclawmental_marquee(inst)
+	_apply_wizard_cabinet_skin(inst)
+	_attach_wizard_rune_ornaments(inst)
 	_stage.add_child(inst)
 
 
@@ -1074,3 +1076,108 @@ func _build_showcase_glass_3sides_mesh() -> ArrayMesh:
 	# Right pane (+X outward + visible from oblique front-right)
 	add_quad.call(Vector3(xw, y0, zf), Vector3(xw, y0, zb), Vector3(xw, y1, zb), Vector3(xw, y1, zf), Vector3(1.0, 0.0, 0.0))
 	return st.commit()
+
+
+func _apply_wizard_cabinet_skin(root: Node) -> void:
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color("#180f09")
+	wood_mat.roughness = 0.64
+	wood_mat.metallic = 0.06
+
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color("#d4a23c")
+	gold_mat.roughness = 0.28
+	gold_mat.metallic = 0.88
+
+	var bronze_mat := StandardMaterial3D.new()
+	bronze_mat.albedo_color = Color("#241b13")
+	bronze_mat.roughness = 0.44
+	bronze_mat.metallic = 0.72
+
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for ch in n.get_children():
+			stack.append(ch)
+		if not (n is MeshInstance3D):
+			continue
+		var mi := n as MeshInstance3D
+		var nm: String = mi.name
+		if nm == "MarqueeFrontFace" or nm == "BackwallStripes":
+			continue
+		if nm.contains("Crimson") or nm.contains("Walnut") or nm.contains("Wood") or nm.contains("Base"):
+			mi.material_override = wood_mat
+		elif nm.contains("Brass") or nm.contains("Gold") or nm.contains("Filigree") or nm.contains("Trim"):
+			mi.material_override = gold_mat
+		elif nm.contains("Metal") or nm.contains("Chute") or nm.contains("Frame") or nm.contains("Coin"):
+			mi.material_override = bronze_mat
+
+
+func _attach_wizard_rune_ornaments(root: Node) -> void:
+	if root.get_node_or_null("WizardRuneOrnaments") != null:
+		return
+	var holder := Node3D.new()
+	holder.name = "WizardRuneOrnaments"
+	root.add_child(holder)
+
+	var rune_mat := StandardMaterial3D.new()
+	rune_mat.albedo_color = Color("#0b3d91")
+	rune_mat.roughness = 0.14
+	rune_mat.metallic = 0.15
+	rune_mat.emission_enabled = true
+	rune_mat.emission = Color("#1e88ff")
+	rune_mat.emission_energy_multiplier = 1.35
+
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color("#d4a23c")
+	gold_mat.roughness = 0.24
+	gold_mat.metallic = 0.90
+
+	var add_gem := func(pos: Vector3, sx: float, sy: float, sz: float) -> void:
+		var bezel := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(sx * 1.34, sy * 1.34, sz * 0.72)
+		bezel.mesh = bm
+		bezel.material_override = gold_mat
+		bezel.position = pos + Vector3(0.0, 0.0, -sz * 0.18)
+		bezel.rotation_degrees = Vector3(0.0, 0.0, 45.0)
+		holder.add_child(bezel)
+
+		var gem := MeshInstance3D.new()
+		var gm := BoxMesh.new()
+		gm.size = Vector3(sx, sy, sz)
+		gem.mesh = gm
+		gem.material_override = rune_mat
+		gem.position = pos
+		gem.rotation_degrees = Vector3(0.0, 0.0, 45.0)
+		holder.add_child(gem)
+
+	# Top apex blue rune crystal crest above MarqueeFrontFace (y in [2.835, 3.345])
+	var crown_bar := MeshInstance3D.new()
+	var cbm := BoxMesh.new()
+	cbm.size = Vector3(1.18, 0.14, 0.20)
+	crown_bar.mesh = cbm
+	crown_bar.material_override = gold_mat
+	crown_bar.position = Vector3(0.0, 3.53, 1.33)
+	holder.add_child(crown_bar)
+	add_gem.call(Vector3(0.0, 3.74, 1.38), 0.26, 0.26, 0.14)
+
+	# Twin gold top corner finials
+	for sx_sign in [-1.0, 1.0]:
+		var fin := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.14, 0.24, 0.14)
+		fin.mesh = fm
+		fin.material_override = gold_mat
+		fin.position = Vector3(sx_sign * 1.34, 3.60, 1.34)
+		fin.rotation_degrees = Vector3(0.0, 0.0, 45.0)
+		holder.add_child(fin)
+
+	# 6 Pillar sapphire rune gems (top, mid, bottom on left & right front pillars)
+	for sx_sign in [-1.0, 1.0]:
+		add_gem.call(Vector3(sx_sign * 1.36, 3.08, 1.40), 0.13, 0.13, 0.09)
+		add_gem.call(Vector3(sx_sign * 1.36, 1.45, 1.42), 0.15, 0.15, 0.09)
+		add_gem.call(Vector3(sx_sign * 1.36, -1.05, 1.44), 0.14, 0.14, 0.09)
+
+	# Front lower cabinet center rune crest
+	add_gem.call(Vector3(0.0, -0.96, 1.48), 0.17, 0.17, 0.09)

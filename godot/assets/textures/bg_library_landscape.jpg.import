@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b85sjim5fpgdi"
-path="res://.godot/imported/bg_stage_landscape_2560x1440.jpg-3c9ac7e751dae8c79e2c7217467aa0d1.ctex"
+uid="uid://cyb0covkshpk7"
+path="res://.godot/imported/bg_library_landscape.jpg-cb0c46f8290b3c8865cf92ae0bfd5c9f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/bg_stage_landscape_2560x1440.jpg"
-dest_files=["res://.godot/imported/bg_stage_landscape_2560x1440.jpg-3c9ac7e751dae8c79e2c7217467aa0d1.ctex"]
+source_file="res://assets/textures/bg_library_landscape.jpg"
+dest_files=["res://.godot/imported/bg_library_landscape.jpg-cb0c46f8290b3c8865cf92ae0bfd5c9f.ctex"]
 
 [params]
 

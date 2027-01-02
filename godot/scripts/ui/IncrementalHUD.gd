@@ -30,6 +30,23 @@ var _btn_prestige: Button
 var _btn_view: Button
 var _btn_cfg: Button
 var _btn_upg: Button
+var _btn_codex: Button
+var _top_menu_box: HBoxContainer
+var _menu_codex_col: VBoxContainer
+var _menu_upg_col: VBoxContainer
+var _menu_cfg_col: VBoxContainer
+var _menu_codex_lbl: Label
+var _menu_upg_lbl: Label
+var _menu_cfg_lbl: Label
+var _fever_row: HBoxContainer
+var _success_badge_panel: PanelContainer
+var _success_pct_lbl: Label
+var _success_sub_lbl: Label
+var _familiar_rect: TextureRect
+var _pc_left_plate: PanelContainer
+var _pc_right_plate: PanelContainer
+var _lbl_nudge_sub: Label
+var _lbl_shake_sub: Label
 var _top_p_stats: VBoxContainer
 var _top_p_line1: HBoxContainer
 var _top_p_line2: HBoxContainer
@@ -79,7 +96,7 @@ var _trophy_tooltip_panel: PanelContainer
 var _trophy_tooltip_lbl: Label
 var _onboarding_panel: PanelContainer
 var _onboarding_lbl: Label
-var _onboarding_dismissed: bool = false
+var _onboarding_dismissed: bool = true
 var _settings_modal: PanelContainer
 var _btn_set_mute: Button
 var _lbl_set_bgm: Label
@@ -148,6 +165,7 @@ func _is_portrait_ui() -> bool:
 func _ready() -> void:
 	layer = 10
 	_build_top_bar()
+	_build_wizard_overlays()
 	_build_avalanche_meter()
 	_build_popup_layer()
 	_build_bottom_controls()
@@ -184,7 +202,7 @@ func _ready() -> void:
 	)
 	EventBus.fever_state_changed.connect(func(active: bool, _t: float, _g: float):
 		if active:
-			_spawn_floating_popup("★ OVERDRIVE FEVER! 10초 무제한 인양!", Color("#fde047"), 28)
+			_spawn_floating_popup("★ 마나 폭주! 10초 무제한 인양!", Color("#fcd34d"), 28)
 	)
 	EventBus.prize_captured.connect(_on_prize_captured)
 	EventBus.toast_requested.connect(_show_toast)
@@ -223,30 +241,26 @@ func _process(delta: float) -> void:
 	_update_brake_timing_gauge()
 	_update_onboarding_hint()
 
-	# Update Overdrive Fever Gauge Bar
+	# Update Mana Surge (마나 폭주) Gauge Bar — Gold & Blue accents only
 	if _fever_bar != null and _fever_lbl != null:
-		var is_p_bar: bool = _is_portrait_ui()
 		if IncrementalState.fever_active:
 			var rem: float = IncrementalState.fever_timer
 			_fever_bar.value = clampf(rem / IncrementalState.FEVER_DURATION, 0.0, 1.0) * 100.0
-			var warn: bool = rem <= IncrementalState.FEVER_WARNING_SEC
-			var pulse: bool = warn and (int(Time.get_ticks_msec() / 180) % 2 == 0)
-			if warn:
-				_fever_lbl.text = ("★ 피버 종료 %.1fs!" % rem) if is_p_bar else ("★ OVERDRIVE 종료 임박! %.1fs (무제한 인양 · 에너지 무료 · 코인 x1.5)" % rem)
-				_fever_lbl.add_theme_color_override("font_color", Color("#fca5a5") if pulse else Color("#fde047"))
-				if _fever_fill_sb != null:
-					_fever_fill_sb.bg_color = Color("#ef4444") if pulse else Color("#f59e0b")
-			else:
-				_fever_lbl.text = ("★ OVERDRIVE %.1fs (x1.5)" % rem) if is_p_bar else ("★ OVERDRIVE FEVER! %.1fs — 무제한 인양 · 에너지 무료 · 코인 x1.5" % rem)
-				_fever_lbl.add_theme_color_override("font_color", Color("#fde047"))
-				if _fever_fill_sb != null:
-					_fever_fill_sb.bg_color = Color("#f59e0b")
+			_fever_lbl.text = "마나 폭주 %.1f초" % rem
+			_fever_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+			if _fever_fill_sb != null:
+				_fever_fill_sb.bg_color = Color("#f59e0b")
 		else:
 			_fever_bar.value = IncrementalState.fever_gauge
-			_fever_lbl.text = ("◆ 피버 %d%%" % int(IncrementalState.fever_gauge)) if is_p_bar else ("◆ OVERDRIVE 피버 %d%% (퍼펙트 스냅 +35%% · 추출 +20%%)" % int(IncrementalState.fever_gauge))
-			_fever_lbl.add_theme_color_override("font_color", Color("#fcd34d") if IncrementalState.fever_gauge >= 70.0 else Color("#cbd5e1"))
+			_fever_lbl.text = "마나 폭주 %d%%" % int(IncrementalState.fever_gauge)
+			_fever_lbl.add_theme_color_override("font_color", Color("#fcd34d") if IncrementalState.fever_gauge >= 70.0 else Color("#7dd3fc"))
 			if _fever_fill_sb != null:
-				_fever_fill_sb.bg_color = Color("#fbbf24") if IncrementalState.fever_gauge >= 70.0 else Color("#38bdf8")
+				_fever_fill_sb.bg_color = Color("#eab308") if IncrementalState.fever_gauge >= 50.0 else Color("#38bdf8")
+
+	# Live Expected Success Badge (43% 성공)
+	if _success_pct_lbl != null:
+		var est_p: int = IncrementalState.get_double_or_nothing_est_success_pct()
+		_success_pct_lbl.text = "%d%%" % est_p
 
 	# Update Step 4 Double-or-Nothing Pulsing Banner
 	if _double_banner != null and _double_banner_lbl != null:
@@ -255,7 +269,7 @@ func _process(delta: float) -> void:
 			var pulse_don: bool = (int(Time.get_ticks_msec() / 220) % 2 == 0)
 			var st: int = int(IncrementalState.double_or_nothing_stake)
 			var ls: int = int(IncrementalState.get_double_or_nothing_loss_preview())
-			_double_banner_lbl.text = "★ DOUBLE OR NOTHING — 마지막 1회 뽑기! 성공 +%d / 실패 -%d 코인" % [st, ls]
+			_double_banner_lbl.text = "★ 더블 업 도전 — 마지막 1회! 성공 +%d / 실패 -%d 금화" % [st, ls]
 			_double_banner_lbl.add_theme_color_override("font_color", Color("#fef08a") if pulse_don else Color("#fca5a5"))
 			if _double_banner_sb != null:
 				_double_banner_sb.border_color = Color("#fde047") if pulse_don else Color("#ef4444")
@@ -268,7 +282,7 @@ func _process(delta: float) -> void:
 			_avalanche_panel.visible = true
 			if IncrementalState.avalanche_count >= 2:
 				var mult: float = IncrementalState.get_avalanche_mult(IncrementalState.avalanche_count)
-				_avalanche_lbl.text = "★ AVALANCHE x%.1f (%d연쇄!)" % [mult, IncrementalState.avalanche_count]
+				_avalanche_lbl.text = "★ 연쇄 낙하 x%.1f (%d연쇄!)" % [mult, IncrementalState.avalanche_count]
 				_avalanche_lbl.add_theme_color_override("font_color", Color("#fbcfe8"))
 			else:
 				_avalanche_lbl.text = "연쇄 대기 (%.1fs) — 1개 더 낙하 시 x1.25!" % IncrementalState.avalanche_timer
@@ -342,13 +356,14 @@ func _style_arcade_btn(btn: Button, bg: Color = Color("#241b14"), border: Color 
 	btn.add_theme_stylebox_override("focus", hover_sb)
 
 
-func _style_circle_arcade_btn(btn: Button, bg: Color, border: Color, font_col: Color, font_sz: int, rim_w: int = 3) -> void:
+func _style_circle_arcade_btn(btn: Button, bg: Color, border: Color, font_col: Color, font_sz: int, rim_w: int = 3, glow_col: Color = Color(0, 0, 0, 0)) -> void:
 	btn.add_theme_font_size_override("font_size", font_sz)
 	btn.add_theme_color_override("font_color", font_col)
 	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
 	btn.add_theme_color_override("font_pressed_color", Color("#fef08a"))
 	btn.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.01, 0.92))
 	btn.add_theme_constant_override("outline_size", 3)
+	var has_glow: bool = glow_col.a > 0.01
 	var make_sb := func(fill: Color, bd: Color, b_bot: int, sh_sz: int, sh_y: float) -> StyleBoxFlat:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = fill
@@ -358,9 +373,14 @@ func _style_circle_arcade_btn(btn: Button, bg: Color, border: Color, font_col: C
 		sb.border_width_top = rim_w
 		sb.border_width_bottom = b_bot
 		sb.set_corner_radius_all(999)
-		sb.shadow_color = Color(0.01, 0.005, 0.0, 0.72)
-		sb.shadow_size = sh_sz
-		sb.shadow_offset = Vector2(0, sh_y)
+		if has_glow:
+			sb.shadow_color = glow_col
+			sb.shadow_size = 18
+			sb.shadow_offset = Vector2(0, 0)
+		else:
+			sb.shadow_color = Color(0.01, 0.005, 0.0, 0.50)
+			sb.shadow_size = sh_sz
+			sb.shadow_offset = Vector2(0, sh_y)
 		sb.anti_aliasing = true
 		sb.anti_aliasing_size = 1.5
 		sb.content_margin_left = 4
@@ -368,9 +388,9 @@ func _style_circle_arcade_btn(btn: Button, bg: Color, border: Color, font_col: C
 		sb.content_margin_top = 4
 		sb.content_margin_bottom = 4
 		return sb
-	var normal_sb: StyleBoxFlat = make_sb.call(bg, border, rim_w + 2, 8, 4.0)
-	var hover_sb: StyleBoxFlat = make_sb.call(bg.lightened(0.14), border.lightened(0.18), rim_w + 2, 9, 4.0)
-	var pressed_sb: StyleBoxFlat = make_sb.call(bg.darkened(0.16), Color("#fde047"), rim_w, 3, 1.0)
+	var normal_sb: StyleBoxFlat = make_sb.call(bg, border, rim_w + 2, 4, 2.0)
+	var hover_sb: StyleBoxFlat = make_sb.call(bg.lightened(0.14), border.lightened(0.18), rim_w + 2, 5, 2.0)
+	var pressed_sb: StyleBoxFlat = make_sb.call(bg.darkened(0.16), Color("#fcd34d"), rim_w, 2, 1.0)
 	btn.add_theme_stylebox_override("normal", normal_sb)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", pressed_sb)
@@ -491,7 +511,7 @@ func _build_top_bar() -> void:
 				_show_toast("캐비닛 전환: %s" % tname, Color("#fcd34d"))
 			else:
 				var td: Dictionary = CabinetTierData.get_tier(tid)
-				_show_toast("해금 필요: %d 코인, 고철 %d" % [int(td["unlock_coins"]), int(td["unlock_scrap"])], Color("#f87171"))
+				_show_toast("해금 필요: %d 금화, 룬 조각 %d" % [int(td["unlock_coins"]), int(td["unlock_scrap"])], Color("#f87171"))
 		)
 		_top_row2.add_child(btn)
 		_tier_buttons[tid] = btn
@@ -556,42 +576,136 @@ func _build_top_bar() -> void:
 	_btn_prestige.pressed.connect(open_prestige_tab)
 	_top_row2.add_child(_btn_prestige)
 
+	_btn_codex = Button.new()
+	_btn_codex.name = "CodexModalButton"
+	_btn_codex.text = "도감"
+	_style_arcade_btn(_btn_codex, Color("#15110d"), Color("#d4a23c"), Color("#fef3c7"), 16)
+	_btn_codex.custom_minimum_size = Vector2(76, 40)
+	_btn_codex.pressed.connect(open_collection_tab)
+	_top_row2.add_child(_btn_codex)
+
 	_btn_upg = Button.new()
 	_btn_upg.name = "UpgradeModalButton"
-	_btn_upg.text = "개조 [U]"
-	_style_arcade_btn(_btn_upg, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 15)
-	_btn_upg.custom_minimum_size = Vector2(104, 34)
+	_btn_upg.text = "개조"
+	_style_arcade_btn(_btn_upg, Color("#15110d"), Color("#d4a23c"), Color("#fcd34d"), 16)
+	_btn_upg.custom_minimum_size = Vector2(76, 40)
 	_btn_upg.pressed.connect(toggle_upgrade_modal)
 	_top_row2.add_child(_btn_upg)
 
+	# Wizard Top-Right Icon+Label Menu Group (도감 · 개조 · 설정 for Portrait)
+	_top_menu_box = HBoxContainer.new()
+	_top_menu_box.add_theme_constant_override("separation", 6)
+	_top_menu_box.alignment = BoxContainer.ALIGNMENT_END
+	_top_row1.add_child(_top_menu_box)
 
-	var fever_row := HBoxContainer.new()
-	fever_row.add_theme_constant_override("separation", 10)
-	_top_outer.add_child(fever_row)
+	var make_menu_col := func(lbl_text: String) -> Array:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		var lb := Label.new()
+		lb.text = lbl_text
+		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lb.add_theme_font_size_override("font_size", 16)
+		lb.add_theme_color_override("font_color", Color("#fcd34d"))
+		col.add_child(lb)
+		return [col, lb]
 
-	_fever_lbl = Label.new()
-	_fever_lbl.text = "◆ OVERDRIVE 피버 0%"
-	_fever_lbl.add_theme_font_size_override("font_size", 12)
-	_fever_lbl.add_theme_color_override("font_color", Color("#cbd5e1"))
-	fever_row.add_child(_fever_lbl)
+	var mc1: Array = make_menu_col.call("도감")
+	_menu_codex_col = mc1[0]; _menu_codex_lbl = mc1[1]
+	_top_menu_box.add_child(_menu_codex_col)
+
+	var mc2: Array = make_menu_col.call("개조")
+	_menu_upg_col = mc2[0]; _menu_upg_lbl = mc2[1]
+	_top_menu_box.add_child(_menu_upg_col)
+
+	var mc3: Array = make_menu_col.call("설정")
+	_menu_cfg_col = mc3[0]; _menu_cfg_lbl = mc3[1]
+	_top_menu_box.add_child(_menu_cfg_col)
+
+	_fever_row = HBoxContainer.new()
+	_fever_row.add_theme_constant_override("separation", 8)
+	_fever_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_top_outer.add_child(_fever_row)
 
 	_fever_bar = ProgressBar.new()
 	_fever_bar.min_value = 0.0
 	_fever_bar.max_value = 100.0
 	_fever_bar.show_percentage = false
 	_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fever_bar.custom_minimum_size = Vector2(120, 10)
+	_fever_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_fever_bar.custom_minimum_size = Vector2(110, 10)
 	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color(0.12, 0.10, 0.08, 0.90)
-	bg_sb.corner_radius_top_left = 4; bg_sb.corner_radius_top_right = 4
-	bg_sb.corner_radius_bottom_left = 4; bg_sb.corner_radius_bottom_right = 4
+	bg_sb.bg_color = Color(0.09, 0.07, 0.055, 0.95)
+	bg_sb.border_color = Color("#8a6829")
+	bg_sb.set_border_width_all(1)
+	bg_sb.set_corner_radius_all(5)
 	_fever_fill_sb = StyleBoxFlat.new()
 	_fever_fill_sb.bg_color = Color("#38bdf8")
-	_fever_fill_sb.corner_radius_top_left = 4; _fever_fill_sb.corner_radius_top_right = 4
-	_fever_fill_sb.corner_radius_bottom_left = 4; _fever_fill_sb.corner_radius_bottom_right = 4
+	_fever_fill_sb.set_corner_radius_all(5)
 	_fever_bar.add_theme_stylebox_override("background", bg_sb)
 	_fever_bar.add_theme_stylebox_override("fill", _fever_fill_sb)
-	fever_row.add_child(_fever_bar)
+	_fever_row.add_child(_fever_bar)
+
+	_fever_lbl = Label.new()
+	_fever_lbl.text = "마나 폭주 0%"
+	_fever_lbl.add_theme_font_size_override("font_size", 16)
+	_fever_lbl.add_theme_color_override("font_color", Color("#7dd3fc"))
+	_fever_row.add_child(_fever_lbl)
+
+
+func _build_wizard_overlays() -> void:
+	# Circular Expected Success Badge (upper-center inside cabinet glass, no outer glow)
+	_success_badge_panel = PanelContainer.new()
+	_success_badge_panel.name = "ExpectedSuccessBadge"
+	_success_badge_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_success_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_sb := StyleBoxFlat.new()
+	badge_sb.bg_color = Color(0.06, 0.045, 0.035, 0.88)
+	badge_sb.border_color = Color("#d4a23c")
+	badge_sb.set_border_width_all(4)
+	badge_sb.set_corner_radius_all(999)
+	badge_sb.anti_aliasing = true
+	badge_sb.anti_aliasing_size = 1.5
+	badge_sb.content_margin_left = 6
+	badge_sb.content_margin_right = 6
+	badge_sb.content_margin_top = 8
+	badge_sb.content_margin_bottom = 8
+	_success_badge_panel.add_theme_stylebox_override("panel", badge_sb)
+	add_child(_success_badge_panel)
+
+	var bv := VBoxContainer.new()
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.add_theme_constant_override("separation", -2)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_success_badge_panel.add_child(bv)
+
+	_success_pct_lbl = Label.new()
+	_success_pct_lbl.text = "%d%%" % IncrementalState.get_double_or_nothing_est_success_pct()
+	_success_pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_success_pct_lbl.add_theme_font_size_override("font_size", 28)
+	_success_pct_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+	_success_pct_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(_success_pct_lbl)
+
+	_success_sub_lbl = Label.new()
+	_success_sub_lbl.text = "성공"
+	_success_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_success_sub_lbl.add_theme_font_size_override("font_size", 16)
+	_success_sub_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
+	_success_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(_success_sub_lbl)
+
+	# Active Familiar: Baby Fire Dragon (dragon_fire.png)
+	_familiar_rect = TextureRect.new()
+	_familiar_rect.name = "ActiveFamiliarDragon"
+	_familiar_rect.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_familiar_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_familiar_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_familiar_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dtex: Texture2D = load("res://assets/textures/dragon_fire.png")
+	if dtex != null:
+		_familiar_rect.texture = dtex
+	add_child(_familiar_rect)
 
 
 func _build_avalanche_meter() -> void:
@@ -681,35 +795,35 @@ func _on_prize_captured(res: Dictionary) -> void:
 	var variant: String = String(res.get("variant", "normal"))
 	var skey: String = String(res.get("shell_key", ""))
 
-	var txt: String = "+%d 코인" % c
+	var txt: String = "+%d 금화" % c
 	if sc > 0:
-		txt += "  +고철 %d" % sc
-	var col: Color = Color("#fde047")
+		txt += "  +룬 조각 %d" % sc
+	var col: Color = Color("#fcd34d")
 	var fsz: int = 22
 	if variant == "holo":
-		txt = "◈ HOLO! " + txt
-		col = Color("#67e8f9")
-		fsz = 26
+		txt = "◈ 비전! " + txt
+		col = Color("#38bdf8")
+		fsz = 28
 	elif variant == "gold" or skey == "gold_bullion":
-		txt = "★ GOLD! " + txt
-		col = Color("#fbbf24")
-		fsz = 25
+		txt = "★ 황금! " + txt
+		col = Color("#fcd34d")
+		fsz = 28
 	if bool(res.get("perfect_bonus", false)):
-		txt = "★ PERFECT x%.2f! " % IncrementalState.get_perfect_coin_mult() + txt
-		col = Color("#fde047")
-		fsz = maxi(fsz, 25)
+		txt = "★ 완벽 x%.2f! " % IncrementalState.get_perfect_coin_mult() + txt
+		col = Color("#fcd34d")
+		fsz = 28
 	if av_c >= 2:
-		txt = "AVALANCHE x%.1f! " % av_m + txt
-		col = Color("#f472b6")
-		fsz = 26
+		txt = "연쇄 x%.1f! " % av_m + txt
+		col = Color("#38bdf8")
+		fsz = 28
 	var c_mult: float = float(res.get("combo_mult", 1.0))
 	var c_streak: int = int(res.get("combo_streak", 0))
 	if bool(res.get("is_vault", false)):
-		txt = "★ 황금 금고 개봉! +%d 코인 · 토큰 +1!" % c
-		col = Color("#fde047"); fsz = 27
+		txt = "★ 황금 금고 개봉! +%d 금화 · 토큰 +1!" % c
+		col = Color("#fcd34d"); fsz = 28
 	elif bool(res.get("recovery_bonus", false)):
 		txt = "★ 회수 +30%! " + txt
-		col = Color("#fb923c"); fsz = maxi(fsz, 24)
+		col = Color("#fcd34d"); fsz = 22
 	if c_mult > 1.01:
 		txt += "  [%d연속 x%.2f]" % [c_streak, c_mult]
 	_spawn_floating_popup(txt, col, fsz)
@@ -761,6 +875,23 @@ func _build_bottom_controls() -> void:
 	_console_apron.add_theme_stylebox_override("panel", apron_sb)
 	_console_apron.visible = false
 	_bottom_root.add_child(_console_apron)
+
+	# PC Landscape Dark-Gold Corner Plates (matches target_main_pc.jpg)
+	_pc_left_plate = PanelContainer.new()
+	_pc_left_plate.name = "PCLeftConsolePlate"
+	_pc_left_plate.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_pc_left_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pc_left_plate.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.065, 0.048, 0.036, 0.94), Color("#d4a23c"), 10))
+	_pc_left_plate.visible = false
+	_bottom_root.add_child(_pc_left_plate)
+
+	_pc_right_plate = PanelContainer.new()
+	_pc_right_plate.name = "PCRightConsolePlate"
+	_pc_right_plate.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_pc_right_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pc_right_plate.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.065, 0.048, 0.036, 0.94), Color("#d4a23c"), 10))
+	_pc_right_plate.visible = false
+	_bottom_root.add_child(_pc_right_plate)
 
 	# Bottom-Left: Ornate Brass D-Pad / 360-degree Analog Joystick
 	_dpad_panel = Control.new()
@@ -831,9 +962,8 @@ func _build_bottom_controls() -> void:
 
 	_btn_drop = Button.new()
 	_btn_drop.name = "DropBrakeButton"
-	_btn_drop.text = "DROP
-[SPACE]"
-	_style_circle_arcade_btn(_btn_drop, Color("#991b1b"), Color("#e7c46a"), Color("#fef3c7"), 16, 4)
+	_btn_drop.text = "내리기"
+	_style_circle_arcade_btn(_btn_drop, Color("#991b1b"), Color("#d4a23c"), Color("#ffffff"), 28, 4, Color(0.95, 0.24, 0.14, 0.72))
 	_btn_drop.pressed.connect(func():
 		if _claw_stage != null:
 			if IncrementalState.auto_claw_enabled:
@@ -841,6 +971,22 @@ func _build_bottom_controls() -> void:
 			_claw_stage.trigger_drop(false)
 	)
 	_action_box.add_child(_btn_drop)
+
+	_lbl_nudge_sub = Label.new()
+	_lbl_nudge_sub.text = "툭치기"
+	_lbl_nudge_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_nudge_sub.add_theme_font_size_override("font_size", 16)
+	_lbl_nudge_sub.add_theme_color_override("font_color", Color("#fef3c7"))
+	_lbl_nudge_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_action_box.add_child(_lbl_nudge_sub)
+
+	_lbl_shake_sub = Label.new()
+	_lbl_shake_sub.text = "흔들기"
+	_lbl_shake_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_shake_sub.add_theme_font_size_override("font_size", 16)
+	_lbl_shake_sub.add_theme_color_override("font_color", Color("#fef3c7"))
+	_lbl_shake_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_action_box.add_child(_lbl_shake_sub)
 
 
 func _input(event: InputEvent) -> void:
@@ -870,12 +1016,12 @@ func _update_brake_timing_gauge() -> void:
 	var prog: float = clampf(float(ts.get("progress", 0.0)) * 100.0, 0.0, 100.0)
 	_brake_gauge_bar.value = prog
 	if bool(ts.get("in_perfect", false)):
-		_brake_gauge_lbl.text = "★ PERFECT! 지금 브레이크!"
-		_brake_gauge_lbl.add_theme_color_override("font_color", Color("#fef08a"))
-		_brake_gauge_fill_sb.bg_color = Color("#fde047")
+		_brake_gauge_lbl.text = "★ 완벽! 지금 멈춤!"
+		_brake_gauge_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+		_brake_gauge_fill_sb.bg_color = Color("#eab308")
 	elif bool(ts.get("in_good", false)):
-		_brake_gauge_lbl.text = "◆ GOOD 구간 — 곧 PERFECT!"
-		_brake_gauge_lbl.add_theme_color_override("font_color", Color("#67e8f9"))
+		_brake_gauge_lbl.text = "◆ 좋음 구간 — 곧 완벽!"
+		_brake_gauge_lbl.add_theme_color_override("font_color", Color("#7dd3fc"))
 		_brake_gauge_fill_sb.bg_color = Color("#38bdf8")
 	else:
 		_brake_gauge_lbl.text = "▼ 하강 중 — 타이밍 맞춰 브레이크!"
@@ -897,27 +1043,20 @@ func _update_drop_button_state() -> void:
 	if full_key == _drop_btn_mode:
 		return
 	_drop_btn_mode = full_key
-	var is_p: bool = _is_portrait_ui()
-	var fsz: int = 16 if is_p else 15
+	var drop_glow := Color(0.95, 0.24, 0.14, 0.72)
 	match next_mode:
 		"perfect":
-			_btn_drop.text = "★ STOP!
-정지!" if _is_compact_controls else "★ STOP!
-[PERFECT]"
-			_style_circle_arcade_btn(_btn_drop, Color("#d97706"), Color("#fef08a"), Color("#ffffff"), fsz, 4)
+			_btn_drop.text = "완벽!"
+			_style_circle_arcade_btn(_btn_drop, Color("#b45309"), Color("#fcd34d"), Color("#ffffff"), 28, 4, Color(0.98, 0.78, 0.20, 0.78))
 		"descend":
-			_btn_drop.text = "▼ STOP
-브레이크" if _is_compact_controls else "▼ 브레이크
-[SPACE]"
-			_style_circle_arcade_btn(_btn_drop, Color("#0e7490"), Color("#67e8f9"), Color("#f0f9ff"), fsz, 4)
+			_btn_drop.text = "멈춤"
+			_style_circle_arcade_btn(_btn_drop, Color("#0c4a6e"), Color("#38bdf8"), Color("#ffffff"), 28, 4, Color(0.22, 0.74, 0.97, 0.72))
 		"busy":
-			_btn_drop.text = "인양 중..."
-			_style_circle_arcade_btn(_btn_drop, Color("#1c1917"), Color("#78716c"), Color("#a8a29e"), 14, 3)
+			_btn_drop.text = "인양 중"
+			_style_circle_arcade_btn(_btn_drop, Color("#1c1917"), Color("#78716c"), Color("#a8a29e"), 22, 3)
 		_:
-			_btn_drop.text = "DROP
-내리기" if _is_compact_controls else "DROP
-[SPACE]"
-			_style_circle_arcade_btn(_btn_drop, Color("#991b1b"), Color("#e7c46a"), Color("#fef3c7"), fsz, 4)
+			_btn_drop.text = "내리기"
+			_style_circle_arcade_btn(_btn_drop, Color("#991b1b"), Color("#d4a23c"), Color("#ffffff"), 28, 4, drop_glow)
 
 
 func _sync_dpad_vector() -> void:
@@ -1003,7 +1142,7 @@ func _build_toast() -> void:
 	_evo_banner_panel.add_child(eb_vb)
 
 	_evo_banner_kicker = Label.new()
-	_evo_banner_kicker.text = "★ CLAW EVOLUTION UNLOCKED ★"
+	_evo_banner_kicker.text = "★ 마법 집게 진화 해금 ★"
 	_evo_banner_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_evo_banner_kicker.add_theme_font_size_override("font_size", 12)
 	_evo_banner_kicker.add_theme_color_override("font_color", Color("#fcd34d"))
@@ -1150,7 +1289,7 @@ func _build_toast() -> void:
 	var s_head := HBoxContainer.new()
 	svb.add_child(s_head)
 	var s_title := Label.new()
-	s_title.text = "★ 아케이드 설정 & 접근성"
+	s_title.text = "★ 서재 설정 & 접근성"
 	s_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s_title.add_theme_font_size_override("font_size", 16)
 	s_title.add_theme_color_override("font_color", Color("#fde047"))
@@ -1442,7 +1581,7 @@ func _build_double_banner() -> void:
 	add_child(_double_banner)
 
 	_double_banner_lbl = Label.new()
-	_double_banner_lbl.text = "★ DOUBLE OR NOTHING — 마지막 1회 뽑기!"
+	_double_banner_lbl.text = "★ 더블 업 도전 — 마지막 1회!"
 	_double_banner_lbl.add_theme_font_size_override("font_size", 14)
 	_double_banner_lbl.add_theme_color_override("font_color", Color("#fef08a"))
 	_double_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1521,7 +1660,7 @@ func _build_shift_summary_modal() -> void:
 	_btn_double_or_nothing.pressed.connect(func():
 		if IncrementalState.start_double_or_nothing():
 			_shift_modal.visible = false
-			_spawn_floating_popup("★ DOUBLE OR NOTHING! 마지막 1회!", Color("#fde047"), 26)
+			_spawn_floating_popup("★ 더블 업 도전! 마지막 1회!", Color("#fde047"), 26)
 	)
 	v.add_child(_btn_double_or_nothing)
 
@@ -1585,14 +1724,14 @@ func _build_offline_modal() -> void:
 	v.add_child(_offline_body_lbl)
 
 	_offline_claim_btn = Button.new()
-	_offline_claim_btn.text = "★ 코인 수령하기"
+	_offline_claim_btn.text = "★ 금화 수령하기"
 	_offline_claim_btn.custom_minimum_size = Vector2(260, 48)
 	_style_arcade_btn(_offline_claim_btn, Color("#14532d"), Color("#fde047"), Color("#fef08a"), 16)
 	_offline_claim_btn.pressed.connect(func():
 		var gained: float = IncrementalState.claim_offline_earnings()
 		_offline_modal.visible = false
 		if gained > 0.0:
-			_spawn_floating_popup("★ 오프라인 수익 +%d 코인!" % int(gained), Color("#fde047"), 26)
+			_spawn_floating_popup("★ 오프라인 수익 +%d 금화!" % int(gained), Color("#fde047"), 26)
 	)
 	v.add_child(_offline_claim_btn)
 
@@ -1608,7 +1747,7 @@ func _show_offline_modal(report: Dictionary) -> void:
 	var eff_pct: int = int(roundf(float(report.get("efficiency", 0.65)) * 100.0))
 	var auto_note: String = " [오토 AI 보너스!]" if bool(report.get("has_auto_bonus", false)) else ""
 	var earned: int = int(report.get("coins_earned", 0.0))
-	_offline_body_lbl.text = "자리를 비운 시간: %s%s\n진열장 패시브: +%.1f 코인/초 · 오프라인 효율 %d%%%s\n\n누적 정산 코인: +%d 코인" % [
+	_offline_body_lbl.text = "자리를 비운 시간: %s%s\n진열장 패시브: +%.1f 금화/초 · 오프라인 효율 %d%%%s\n\n누적 정산 금화: +%d 금화" % [
 		dur_str,
 		cap_note,
 		float(report.get("cps", 0.0)),
@@ -1616,7 +1755,7 @@ func _show_offline_modal(report: Dictionary) -> void:
 		auto_note,
 		earned,
 	]
-	_offline_claim_btn.text = "★ +%d 코인 수령하기" % earned
+	_offline_claim_btn.text = "★ +%d 금화 수령하기" % earned
 	_offline_modal.visible = true
 
 func _move_node_to_parent(node: Control, target_parent: Node) -> void:
@@ -1637,94 +1776,154 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	var compact_ctrl: bool = is_portrait or vp.x < 720.0 or DisplayServer.is_touchscreen_available()
 	_is_compact_controls = compact_ctrl
 
-	# --- Top Bar: 430x932 Portrait vs 1280x720 PC Landscape ---
+	# --- Top Bar: Wizard Tower Study (Portrait 430x932 <=25% UI vs PC 1280x720) ---
 	if _top_bar != null:
-		var top_sb := _make_brass_panel(Color(0.08, 0.06, 0.048, 0.94), Color("#c89d4c"), 0)
+		var top_sb := _make_brass_panel(Color(0.06, 0.045, 0.034, 0.95), Color("#d4a23c"), 0)
 		top_sb.border_width_left = 0; top_sb.border_width_right = 0; top_sb.border_width_top = 0; top_sb.border_width_bottom = 2
-		top_sb.content_margin_left = 8 if is_portrait else 14
-		top_sb.content_margin_right = 8 if is_portrait else 14
-		top_sb.content_margin_top = 6
-		top_sb.content_margin_bottom = 6
+		top_sb.shadow_size = 0
+		top_sb.content_margin_left = 8 if is_portrait else 16
+		top_sb.content_margin_right = 8 if is_portrait else 16
+		top_sb.content_margin_top = 5 if is_portrait else 8
+		top_sb.content_margin_bottom = 5 if is_portrait else 8
 		_top_bar.add_theme_stylebox_override("panel", top_sb)
+	if _top_outer != null:
+		_top_outer.add_theme_constant_override("separation", 4 if is_portrait else 0)
 	if _title_lbl != null:
-		_title_lbl.visible = not (is_narrow or is_portrait)
+		_title_lbl.visible = false
 	if _top_p_stats != null:
-		_top_p_stats.visible = is_portrait
-	if _top_row1_spacer != null:
-		_top_row1_spacer.visible = false
-	if is_portrait:
-		# Portrait Row 1: 2-line crisp stats (left) + touch-safe View/Settings (right)
-		_top_row1.add_theme_constant_override("separation", 6)
-		_move_node_to_parent(_lbl_coins, _top_p_line1)
-		_move_node_to_parent(_lbl_scrap, _top_p_line1)
-		_move_node_to_parent(_lbl_tokens, _top_p_line1)
-		_move_node_to_parent(_lbl_energy, _top_p_line2)
-		_move_node_to_parent(_lbl_capacity, _top_p_line2)
-		_move_node_to_parent(_lbl_trophies, _top_p_line2)
-		_move_node_to_parent(_btn_view, _top_row1)
-		_move_node_to_parent(_btn_cfg, _top_row1)
-		_top_row2.add_theme_constant_override("separation", 5)
-		if _lbl_pity != null:
-			_lbl_pity.visible = false
-	else:
-		# PC Landscape Row 1: single clean resource bar
-		_top_row1.add_theme_constant_override("separation", 12)
-		_move_node_to_parent(_lbl_coins, _top_row1)
-		_move_node_to_parent(_lbl_scrap, _top_row1)
-		_move_node_to_parent(_lbl_tokens, _top_row1)
-		_move_node_to_parent(_lbl_energy, _top_row1)
-		_move_node_to_parent(_lbl_capacity, _top_row1)
-		_move_node_to_parent(_lbl_trophies, _top_row1)
-		# PC Landscape Row 2: Tiers + Status | Utility (View/Cfg) -> Secondary (Auto/Prestige) -> Primary CTA (Workshop)
-		_move_node_to_parent(_btn_view, _top_row2)
-		_move_node_to_parent(_btn_cfg, _top_row2)
-		_move_node_to_parent(_btn_auto, _top_row2)
-		_move_node_to_parent(_btn_prestige, _top_row2)
-		_move_node_to_parent(_btn_upg, _top_row2)
-		_top_row2.add_theme_constant_override("separation", 8)
-		if _lbl_pity != null:
-			_lbl_pity.visible = true
+		_top_p_stats.visible = false
+	if _top_row2 != null:
+		_top_row2.visible = false
+	if _lbl_scrap != null:
+		_lbl_scrap.visible = false
+	if _lbl_tokens != null:
+		_lbl_tokens.visible = false
+	if _lbl_capacity != null:
+		_lbl_capacity.visible = false
+	if _lbl_pity != null:
+		_lbl_pity.visible = false
+	if _btn_view != null:
+		_btn_view.visible = false
+	if _btn_auto != null:
+		_btn_auto.visible = false
+	for tid in _tier_buttons.keys():
+		(_tier_buttons[tid] as Button).visible = false
 
-	# Logical font sizes: on 430x932 (0.907x at 390x844), 16px->14.5 CSS px, 14px->12.7 CSS px
-	var f_main: int = 16 if is_portrait else (14 if is_narrow else 17)
-	var f_sub: int = 14 if is_portrait else (13 if is_narrow else 15)
-	var f_small: int = 14 if is_portrait else (12 if is_narrow else 14)
+	# Strict 3-tier typography ratio: 28 / 22 / 16
 	if _lbl_coins != null:
-		_lbl_coins.add_theme_font_size_override("font_size", f_main)
-		_lbl_scrap.add_theme_font_size_override("font_size", f_sub)
-		_lbl_tokens.add_theme_font_size_override("font_size", f_sub)
-		_lbl_energy.add_theme_font_size_override("font_size", f_sub)
-		_lbl_capacity.add_theme_font_size_override("font_size", f_small)
-		_lbl_trophies.add_theme_font_size_override("font_size", f_small)
+		_lbl_coins.add_theme_font_size_override("font_size", 22)
+		_lbl_coins.add_theme_color_override("font_color", Color("#fcd34d"))
+		_lbl_energy.add_theme_font_size_override("font_size", 22)
+		_lbl_energy.add_theme_color_override("font_color", Color("#7dd3fc"))
+		_lbl_trophies.add_theme_font_size_override("font_size", 22)
+		_lbl_trophies.add_theme_color_override("font_color", Color("#fef3c7"))
 	if _fever_lbl != null:
-		_fever_lbl.add_theme_font_size_override("font_size", 14 if is_portrait else 12)
+		_fever_lbl.add_theme_font_size_override("font_size", 16)
+
+	if is_portrait:
+		# Portrait Row 1: 금화 / 에너지 / 도감 (left) + 3 icon-label buttons 도감·개조·설정 (right)
+		# Portrait Row 2: slim 마나 폭주 gauge
+		_top_row1.add_theme_constant_override("separation", 8)
+		_move_node_to_parent(_lbl_coins, _top_row1)
+		_move_node_to_parent(_lbl_energy, _top_row1)
+		_move_node_to_parent(_lbl_trophies, _top_row1)
+		if _top_row1_spacer != null:
+			_top_row1_spacer.visible = true
+			_move_node_to_parent(_top_row1_spacer, _top_row1)
+		if _top_menu_box != null:
+			_top_menu_box.visible = true
+			_move_node_to_parent(_top_menu_box, _top_row1)
+		if _menu_codex_col != null:
+			_menu_codex_col.visible = true
+			_menu_codex_lbl.visible = true
+			_move_node_to_parent(_btn_codex, _menu_codex_col)
+			_menu_codex_col.move_child(_btn_codex, 0)
+			_btn_codex.text = "▣"
+			_btn_codex.custom_minimum_size = Vector2(44, 44)
+			_style_circle_arcade_btn(_btn_codex, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 20, 2)
+		if _menu_upg_col != null:
+			_menu_upg_col.visible = true
+			_menu_upg_lbl.visible = true
+			_move_node_to_parent(_btn_upg, _menu_upg_col)
+			_menu_upg_col.move_child(_btn_upg, 0)
+			_btn_upg.text = "★"
+			_btn_upg.custom_minimum_size = Vector2(44, 44)
+			_style_circle_arcade_btn(_btn_upg, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 20, 2)
+		if _menu_cfg_col != null:
+			_menu_cfg_col.visible = true
+			_menu_cfg_lbl.visible = true
+			_move_node_to_parent(_btn_cfg, _menu_cfg_col)
+			_menu_cfg_col.move_child(_btn_cfg, 0)
+			_btn_cfg.text = "◈"
+			_btn_cfg.custom_minimum_size = Vector2(44, 44)
+			_style_circle_arcade_btn(_btn_cfg, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 20, 2)
+		if _btn_prestige != null:
+			_btn_prestige.visible = false
+		if _fever_row != null:
+			_move_node_to_parent(_fever_row, _top_outer)
+			_fever_bar.custom_minimum_size = Vector2(180, 10)
+			_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		# PC 1280x720 Single Row: 금화 / 에너지 / 도감 | 개조 · 도감 · 확장 · 설정 | 마나 폭주 게이지
+		_top_row1.add_theme_constant_override("separation", 18)
+		_move_node_to_parent(_lbl_coins, _top_row1)
+		_move_node_to_parent(_lbl_energy, _top_row1)
+		_move_node_to_parent(_lbl_trophies, _top_row1)
+		if _top_row1_spacer != null:
+			_top_row1_spacer.visible = true
+			_move_node_to_parent(_top_row1_spacer, _top_row1)
+		if _top_menu_box != null:
+			_top_menu_box.visible = false
+		_move_node_to_parent(_btn_upg, _top_row1)
+		_btn_upg.visible = true
+		_btn_upg.custom_minimum_size = Vector2(88, 42)
+		_style_arcade_btn(_btn_upg, Color("#14100c"), Color("#d4a23c"), Color("#fcd34d"), 22)
+		_move_node_to_parent(_btn_codex, _top_row1)
+		_btn_codex.visible = true
+		_btn_codex.text = "도감"
+		_btn_codex.custom_minimum_size = Vector2(88, 42)
+		_style_arcade_btn(_btn_codex, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 22)
+		_move_node_to_parent(_btn_prestige, _top_row1)
+		_btn_prestige.visible = true
+		_btn_prestige.custom_minimum_size = Vector2(88, 42)
+		_style_arcade_btn(_btn_prestige, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 22)
+		_move_node_to_parent(_btn_cfg, _top_row1)
+		_btn_cfg.visible = true
+		_btn_cfg.text = "설정"
+		_btn_cfg.custom_minimum_size = Vector2(88, 42)
+		_style_arcade_btn(_btn_cfg, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 22)
+		if _fever_row != null:
+			_move_node_to_parent(_fever_row, _top_row1)
+			_fever_bar.custom_minimum_size = Vector2(150, 10)
+			_fever_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+
+	# --- Wizard Overlays: Circular 43% 성공 Badge + Baby Fire Dragon Familiar ---
+	if _success_badge_panel != null:
+		var b_sz: float = 92.0 if is_portrait else 112.0
+		var b_top: float = 360.0 if is_portrait else 250.0
+		_success_badge_panel.offset_left = -b_sz * 0.5
+		_success_badge_panel.offset_right = b_sz * 0.5
+		_success_badge_panel.offset_top = b_top
+		_success_badge_panel.offset_bottom = b_top + b_sz
+	if _familiar_rect != null:
+		if is_portrait:
+			_familiar_rect.offset_left = 4.0
+			_familiar_rect.offset_right = 104.0
+			_familiar_rect.offset_top = -232.0
+			_familiar_rect.offset_bottom = -132.0
+		else:
+			_familiar_rect.offset_left = 250.0
+			_familiar_rect.offset_right = 378.0
+			_familiar_rect.offset_top = -352.0
+			_familiar_rect.offset_bottom = -224.0
+
 	if _btn_upg_close != null:
 		_btn_upg_close.text = "닫기" if compact_ctrl else "닫기 [ESC]"
 		_btn_upg_close.custom_minimum_size = Vector2(68, 49) if is_portrait else Vector2(92, 34)
-		_style_arcade_btn(_btn_upg_close, Color("#3a2614"), Color("#f59e0b"), Color("#fef3c7"), 15)
+		_style_arcade_btn(_btn_upg_close, Color("#241b14"), Color("#d4a23c"), Color("#fef3c7"), 16)
 	if _btn_settings_close != null:
 		_btn_settings_close.text = "닫기" if compact_ctrl else "닫기 [ESC]"
 		_btn_settings_close.custom_minimum_size = Vector2(68, 49) if is_portrait else Vector2(82, 30)
-
-	# Top Row Button Sizing & PC Visual Hierarchy
-	for tid in _tier_buttons.keys():
-		var tb: Button = _tier_buttons[tid]
-		tb.custom_minimum_size = Vector2(49, 49) if is_portrait else Vector2(48, 30)
-		_style_arcade_btn(tb, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14 if is_portrait else 13)
-	if _btn_view != null:
-		_btn_view.text = "시점" if compact_ctrl else "시점 [V]"
-		_btn_view.custom_minimum_size = Vector2(52, 49) if is_portrait else Vector2(70, 30)
-		_style_arcade_btn(_btn_view, Color("#1e293b"), Color("#64748b"), Color("#cbd5e1"), 14 if is_portrait else 12)
-	if _btn_cfg != null:
-		_btn_cfg.custom_minimum_size = Vector2(52, 49) if is_portrait else Vector2(48, 30)
-		_style_arcade_btn(_btn_cfg, Color("#1c1917"), Color("#78716c"), Color("#d6d3d1"), 14 if is_portrait else 12)
-	if _btn_auto != null:
-		_btn_auto.custom_minimum_size = Vector2(62, 49) if is_portrait else Vector2(84, 32)
-		_style_arcade_btn(_btn_auto, Color("#241b14"), Color("#94a3b8"), Color("#cbd5e1"), 14 if is_portrait else 13)
-	if _btn_prestige != null:
-		_btn_prestige.custom_minimum_size = Vector2(64, 49) if is_portrait else Vector2(88, 32)
-	if _btn_upg != null:
-		_btn_upg.custom_minimum_size = Vector2(82, 49) if is_portrait else Vector2(122, 38)
 
 	# --- Modals (Upgrade / Collection / Shift Double-or-Nothing / Settings) ---
 	var mod_w: float = (vp.x - 20.0) if is_portrait else minf(vp.x - 24.0, 820.0)
@@ -1734,8 +1933,8 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	_upgrade_modal.offset_top = -mod_h * 0.5
 	_upgrade_modal.offset_bottom = mod_h * 0.5
 	if _upgrade_title_lbl != null:
-		_upgrade_title_lbl.text = "기계 개조 · 도감" if is_portrait else "기계 개조 공방 · 스킬 트리 & 점포 확장"
-		_upgrade_title_lbl.add_theme_font_size_override("font_size", 18 if is_portrait else 19)
+		_upgrade_title_lbl.text = "마법 기계 개조 · 도감" if is_portrait else "마법 기계 개조 공방 · 도감 & 확장"
+		_upgrade_title_lbl.add_theme_font_size_override("font_size", 22)
 	if _upgrade_tabs_grid != null:
 		_upgrade_tabs_grid.columns = 2 if is_portrait else 3
 		for cid in _cat_buttons.keys():
@@ -1754,115 +1953,133 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_shift_modal.offset_top = -sm_h * 0.5
 		_shift_modal.offset_bottom = sm_h * 0.5
 		if _shift_title_lbl != null:
-			_shift_title_lbl.add_theme_font_size_override("font_size", 20 if is_portrait else 21)
+			_shift_title_lbl.add_theme_font_size_override("font_size", 22)
 		if _shift_summary_lbl != null:
-			_shift_summary_lbl.add_theme_font_size_override("font_size", 16 if is_portrait else 15)
+			_shift_summary_lbl.add_theme_font_size_override("font_size", 16)
 		if _synergy_header_lbl != null:
-			_synergy_header_lbl.add_theme_font_size_override("font_size", 15 if is_portrait else 14)
+			_synergy_header_lbl.add_theme_font_size_override("font_size", 16)
 		if _synergy_card_row != null:
 			_synergy_card_row.columns = 1 if is_portrait else 3
 		if _btn_synergy_skip != null:
 			_btn_synergy_skip.custom_minimum_size = Vector2(0, 49) if is_portrait else Vector2(220, 34)
 		if _btn_double_or_nothing != null:
 			_btn_double_or_nothing.custom_minimum_size = Vector2(0, 66) if is_portrait else Vector2(360, 52)
-			_style_arcade_btn(_btn_double_or_nothing, Color("#7f1d1d"), Color("#fde047"), Color("#fef08a"), 16 if is_portrait else 15)
+			_style_arcade_btn(_btn_double_or_nothing, Color("#7f1d1d"), Color("#d4a23c"), Color("#fef3c7"), 16)
 		if _btn_open_upg_shift != null:
 			_btn_open_upg_shift.custom_minimum_size = Vector2(0, 52) if is_portrait else Vector2(165, 46)
-			_style_arcade_btn(_btn_open_upg_shift, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 16 if is_portrait else 15)
+			_style_arcade_btn(_btn_open_upg_shift, Color("#241b14"), Color("#d4a23c"), Color("#fcd34d"), 16)
 		if _btn_next_shift != null:
 			_btn_next_shift.custom_minimum_size = Vector2(0, 52) if is_portrait else Vector2(185, 46)
-			_style_arcade_btn(_btn_next_shift, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 16 if is_portrait else 15)
+			_style_arcade_btn(_btn_next_shift, Color("#0c4a6e"), Color("#38bdf8"), Color("#e0f2fe"), 16)
 
-	# --- Toasts & Onboarding Hint (never covering cabinet front panel) ---
+	# --- Toasts & Onboarding Hint ---
 	var toast_w: float = minf(vp.x - 24.0, 560.0)
 	_toast_panel.offset_left = -toast_w * 0.5
 	_toast_panel.offset_right = toast_w * 0.5
-	_toast_panel.offset_top = 148.0 if is_portrait else 108.0
+	_toast_panel.offset_top = 104.0 if is_portrait else 76.0
 	if _toast_label != null:
-		_toast_label.add_theme_font_size_override("font_size", 15 if is_portrait else 17)
+		_toast_label.add_theme_font_size_override("font_size", 16)
 	if _onboarding_panel != null:
-		var ob_w: float = (vp.x - 20.0) if is_portrait else minf(vp.x - 32.0, 700.0)
+		var ob_w: float = (vp.x - 20.0) if is_portrait else minf(vp.x - 32.0, 640.0)
 		_onboarding_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_onboarding_panel.offset_left = -ob_w * 0.5
 		_onboarding_panel.offset_right = ob_w * 0.5
-		_onboarding_panel.offset_top = 142.0 if is_portrait else 108.0
-		_onboarding_panel.offset_bottom = _onboarding_panel.offset_top + (42.0 if is_portrait else 38.0)
+		_onboarding_panel.offset_top = 104.0 if is_portrait else 76.0
+		_onboarding_panel.offset_bottom = _onboarding_panel.offset_top + 42.0
 		if _onboarding_lbl != null:
-			_onboarding_lbl.add_theme_font_size_override("font_size", 14 if is_portrait else 13)
+			_onboarding_lbl.add_theme_font_size_override("font_size", 16)
 	if _brake_gauge_panel != null:
 		var bg_w: float = minf(vp.x - 32.0, 340.0)
 		_brake_gauge_panel.offset_left = -bg_w * 0.5
 		_brake_gauge_panel.offset_right = bg_w * 0.5
-		_brake_gauge_panel.offset_bottom = -196.0 if is_portrait else -148.0
+		_brake_gauge_panel.offset_bottom = -142.0 if is_portrait else -204.0
 		_brake_gauge_panel.offset_top = _brake_gauge_panel.offset_bottom - 58.0
 
-	# --- Bottom Walnut-Brass Console: Brass D-Pad + Circular DROP/NUDGE/SHAKE + RESET Pill ---
+	# --- Bottom Console: Gold Cross D-Pad + Glowing Crimson 내리기 + Gold 툭치기/흔들기 ---
 	if _console_apron != null:
 		_console_apron.visible = is_portrait
-		_console_apron.offset_top = -152.0
+		_console_apron.offset_top = -132.0
 		_console_apron.offset_bottom = 0.0
-	if _dpad_panel != null:
-		var joy_sz: float = 140.0 if is_portrait else 156.0
-		var joy_l: float = 14.0 if is_portrait else 18.0
-		var joy_b: float = -16.0
-		_dpad_panel.offset_left = joy_l
-		_dpad_panel.offset_right = joy_l + joy_sz
-		_dpad_panel.offset_top = joy_b - joy_sz
-		_dpad_panel.offset_bottom = joy_b
-	if _action_box != null:
-		if is_portrait:
-			# 430px wide: left D-pad takes 14..154; right cluster occupies 170..418 (248x180)
-			_action_box.offset_left = -252.0
-			_action_box.offset_right = -10.0
+	if _pc_left_plate != null:
+		_pc_left_plate.visible = not is_portrait
+		_pc_left_plate.offset_left = 18.0
+		_pc_left_plate.offset_right = 316.0
+		_pc_left_plate.offset_top = -190.0
+		_pc_left_plate.offset_bottom = -14.0
+	if _pc_right_plate != null:
+		_pc_right_plate.visible = not is_portrait
+		_pc_right_plate.offset_left = -410.0
+		_pc_right_plate.offset_right = -18.0
+		_pc_right_plate.offset_top = -190.0
+		_pc_right_plate.offset_bottom = -14.0
+	if _btn_reroll != null:
+		_btn_reroll.visible = false
+
+	if is_portrait:
+		# Portrait 430px wide, 132px tall apron (Top ~98px + Bottom 132px = 230/932 = 24.7% <= 25%)
+		if _dpad_panel != null:
+			_dpad_panel.offset_left = 12.0
+			_dpad_panel.offset_right = 120.0
+			_dpad_panel.offset_top = -120.0
+			_dpad_panel.offset_bottom = -12.0
+		if _action_box != null:
+			_action_box.offset_left = -302.0
+			_action_box.offset_right = -8.0
+			_action_box.offset_top = -130.0
+			_action_box.offset_bottom = -4.0
+			if _btn_drop != null:
+				_btn_drop.position = Vector2(8, 4)
+				_btn_drop.size = Vector2(114, 114)
+			if _btn_nudge != null:
+				_btn_nudge.position = Vector2(138, 16)
+				_btn_nudge.size = Vector2(64, 64)
+				_btn_nudge.text = "»"
+				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 28, 3)
+			if _lbl_nudge_sub != null:
+				_lbl_nudge_sub.position = Vector2(130, 86)
+				_lbl_nudge_sub.size = Vector2(80, 24)
+			if _btn_shake != null:
+				_btn_shake.position = Vector2(216, 16)
+				_btn_shake.size = Vector2(64, 64)
+				_btn_shake.text = "★"
+				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 22, 3)
+			if _lbl_shake_sub != null:
+				_lbl_shake_sub.position = Vector2(208, 86)
+				_lbl_shake_sub.size = Vector2(80, 24)
+	else:
+		# PC 1280x720: Left Gold D-Pad in plate, Right Crimson 내리기 + Gold 툭치기/흔들기 in plate
+		if _dpad_panel != null:
+			_dpad_panel.offset_left = 98.0
+			_dpad_panel.offset_right = 236.0
+			_dpad_panel.offset_top = -171.0
+			_dpad_panel.offset_bottom = -33.0
+		if _action_box != null:
+			_action_box.offset_left = -396.0
+			_action_box.offset_right = -24.0
 			_action_box.offset_top = -182.0
-			_action_box.offset_bottom = -6.0
-			if _btn_reroll != null:
-				_btn_reroll.position = Vector2(146, 2)
-				_btn_reroll.size = Vector2(92, 49)
-				_btn_reroll.text = "재배치"
-				_style_pill_arcade_btn(_btn_reroll, Color("#241b14"), Color("#c89d4c"), Color("#fef3c7"), 14)
-			if _btn_nudge != null:
-				_btn_nudge.position = Vector2(62, 34)
-				_btn_nudge.size = Vector2(66, 66)
-				_btn_nudge.text = "툭치기"
-				_style_circle_arcade_btn(_btn_nudge, Color("#0e5a74"), Color("#7dd3fc"), Color("#f0f9ff"), 14, 3)
-			if _btn_shake != null:
-				_btn_shake.position = Vector2(66, 108)
-				_btn_shake.size = Vector2(62, 62)
-				_btn_shake.text = "흔들기"
-				_style_circle_arcade_btn(_btn_shake, Color("#784f18"), Color("#e7c46a"), Color("#fef3c7"), 14, 3)
+			_action_box.offset_bottom = -20.0
 			if _btn_drop != null:
-				_btn_drop.position = Vector2(138, 66)
-				_btn_drop.size = Vector2(100, 100)
-		else:
-			# PC 1280x720: crisp tactile circular arcade cluster bottom-right
-			_action_box.offset_left = -296.0
-			_action_box.offset_right = -18.0
-			_action_box.offset_top = -192.0
-			_action_box.offset_bottom = -12.0
-			if _btn_reroll != null:
-				_btn_reroll.position = Vector2(168, 12)
-				_btn_reroll.size = Vector2(104, 38)
-				_btn_reroll.text = "통 재배치"
-				_style_pill_arcade_btn(_btn_reroll, Color("#241b14"), Color("#b88e44"), Color("#e2e8f0"), 14)
+				_btn_drop.position = Vector2(12, 16)
+				_btn_drop.size = Vector2(126, 126)
 			if _btn_nudge != null:
-				_btn_nudge.position = Vector2(82, 34)
-				_btn_nudge.size = Vector2(72, 72)
-				_btn_nudge.text = "툭치기
-[E]"
-				_style_circle_arcade_btn(_btn_nudge, Color("#0e5a74"), Color("#7dd3fc"), Color("#f0f9ff"), 13, 3)
+				_btn_nudge.position = Vector2(166, 26)
+				_btn_nudge.size = Vector2(76, 76)
+				_btn_nudge.text = "»"
+				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 28, 3)
+			if _lbl_nudge_sub != null:
+				_lbl_nudge_sub.position = Vector2(160, 112)
+				_lbl_nudge_sub.size = Vector2(88, 26)
 			if _btn_shake != null:
-				_btn_shake.position = Vector2(86, 112)
-				_btn_shake.size = Vector2(68, 68)
-				_btn_shake.text = "흔들기
-[R]"
-				_style_circle_arcade_btn(_btn_shake, Color("#784f18"), Color("#e7c46a"), Color("#fef3c7"), 13, 3)
-			if _btn_drop != null:
-				_btn_drop.position = Vector2(166, 66)
-				_btn_drop.size = Vector2(108, 108)
-		if _btn_drop != null:
-			_drop_btn_mode = ""
-			_update_drop_button_state()
+				_btn_shake.position = Vector2(266, 26)
+				_btn_shake.size = Vector2(76, 76)
+				_btn_shake.text = "★"
+				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 22, 3)
+			if _lbl_shake_sub != null:
+				_lbl_shake_sub.position = Vector2(260, 112)
+				_lbl_shake_sub.size = Vector2(88, 26)
+	if _btn_drop != null:
+		_drop_btn_mode = ""
+		_update_drop_button_state()
 
 	if _settings_modal != null:
 		var sw: float = (vp.x - 20.0) if is_portrait else minf(vp.x - 24.0, 490.0)
@@ -1924,7 +2141,7 @@ func _refresh_settings_modal() -> void:
 		_style_arcade_btn(_btn_set_flash, Color("#0c4a6e") if rf else Color("#241b14"), Color("#38bdf8") if rf else Color("#b88e44"), Color("#e0f2fe") if rf else Color("#fef3c7"), 13)
 	if _lbl_set_stats != null:
 		var total_caps: int = int(SaveManager.meta.get("total_captures", IncrementalState.mastery_captures))
-		_lbl_set_stats.text = "◆ 플레이 기록: 누적 %d 코인 · 총 인양 %d회 · 환생 %d회\n도감 %d/%d · 도전과제 %d/%d · 진화 %d/3" % [
+		_lbl_set_stats.text = "◆ 플레이 기록: 누적 %d 금화 · 총 인양 %d회 · 환생 %d회\n도감 %d/%d · 도전과제 %d/%d · 진화 %d/3" % [
 			int(IncrementalState.lifetime_coins),
 			total_caps,
 			IncrementalState.prestige_count,
@@ -2011,7 +2228,7 @@ func _update_onboarding_hint() -> void:
 	var is_desc: bool = (_claw_stage != null and _claw_stage.state == ClawStage.ClawState.DESCEND)
 	if is_desc:
 		var act_hint: String = "하단 버튼" if _is_compact_controls else "[SPACE]"
-		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 %s 한 번 더 → PERFECT 악력 x1.65 + 코인 x%.2f!" % [act_hint, IncrementalState.get_perfect_coin_mult()]
+		_onboarding_lbl.text = "★ 지금! 집게가 캡슐에 닿을 때 %s 한 번 더 → PERFECT 악력 x1.65 + 금화 x%.2f!" % [act_hint, IncrementalState.get_perfect_coin_mult()]
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#fde047"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.16, 0.11, 0.04, 0.94), Color("#fde047"), 10))
 	elif drops_done == 0:
@@ -2023,7 +2240,7 @@ func _update_onboarding_hint() -> void:
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#bae6fd"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.11, 0.16, 0.92), Color("#38bdf8"), 10))
 	else:
-		_onboarding_lbl.text = "★ 가이드 [3/3] 공방 개조: 모은 코인으로 [공방 U]에서 '고토크 모터'를 강화해 보세요!"
+		_onboarding_lbl.text = "★ 가이드 [3/3] 공방 개조: 모은 금화으로 [공방 U]에서 '고토크 모터'를 강화해 보세요!"
 		_onboarding_lbl.add_theme_color_override("font_color", Color("#86efac"))
 		_onboarding_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.07, 0.14, 0.10, 0.92), Color("#4ade80"), 10))
 
@@ -2093,8 +2310,8 @@ func _show_trophy_inspect(prize_id: String) -> void:
 	_ti_body.text = (
 		"상태: %s\n" % shelf_state
 		+ "패시브 버프: %s\n" % String(pdef.get("buff_label", "-"))
-		+ "진열 수익(CPS): +%.1f 코인/초 (기본 %.1f × %.1f)\n" % [eff_cps, float(pdef.get("base_cps", 0.5)), v_mult]
-		+ "기본 추출 가치: %d 코인  |  누적 수집: %d회 (교대 #%d 최초 발견)" % [base_coins, count, first_shift]
+		+ "진열 수익(CPS): +%.1f 금화/초 (기본 %.1f × %.1f)\n" % [eff_cps, float(pdef.get("base_cps", 0.5)), v_mult]
+		+ "기본 추출 가치: %d 금화  |  누적 수집: %d회 (교대 #%d 최초 발견)" % [base_coins, count, first_shift]
 	)
 	var set_cnt: int = IncrementalState.get_tier_discovery_count(tier_id)
 	var sdef: Dictionary = PrizeCatalog.TIER_SET_BONUSES.get(tier_id, {})
@@ -2279,15 +2496,15 @@ func _rebuild_upgrade_list() -> void:
 		else:
 			var c_need: int = int(cost["coins"])
 			var s_need: int = int(cost["scrap"])
-			var c_txt: String = "%d 코인" % c_need
+			var c_txt: String = "%d 금화" % c_need
 			if s_need > 0:
-				c_txt += "\n+ 고철 %d" % s_need
+				c_txt += "\n+ 룬 조각 %d" % s_need
 			if not can_buy:
 				var miss_parts: Array[String] = []
 				if IncrementalState.coins < float(c_need):
-					miss_parts.append("코인 %d 부족" % int(ceil(float(c_need) - IncrementalState.coins)))
+					miss_parts.append("금화 %d 부족" % int(ceil(float(c_need) - IncrementalState.coins)))
 				if IncrementalState.scrap < s_need:
-					miss_parts.append("고철 %d 부족" % (s_need - IncrementalState.scrap))
+					miss_parts.append("룬 조각 %d 부족" % (s_need - IncrementalState.scrap))
 				if not miss_parts.is_empty():
 					c_txt += "\n(%s)" % ", ".join(miss_parts)
 			buy_btn.text = c_txt
@@ -2313,7 +2530,7 @@ func _build_prestige_panel_contents() -> void:
 	banner.add_child(bv)
 
 	var info_lbl := Label.new()
-	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 코인: %d / %d+\n[유지] 도감 · 진열장 · 숙련도 · 황금 토큰   |   [초기화] 코인 · 고철 · 일반 개조 · 교대" % [
+	info_lbl.text = "점포 확장 #%d  |  보유 황금 토큰: %d  |  이번 런 누적 금화: %d / %d+\n[유지] 도감 · 진열장 · 숙련도 · 황금 토큰   |   [초기화] 금화 · 룬 조각 · 일반 개조 · 교대" % [
 		IncrementalState.prestige_count,
 		IncrementalState.golden_tokens,
 		int(IncrementalState.run_coins),
@@ -2325,7 +2542,7 @@ func _build_prestige_panel_contents() -> void:
 	bv.add_child(info_lbl)
 
 	var note_lbl := Label.new()
-	note_lbl.text = "※ 확장 시 코인·고철·일반 개조가 초기화되지만 [3D 트로피 도감 · 황금 토큰 · 영구 개조]는 영구 유지됩니다!"
+	note_lbl.text = "※ 확장 시 금화·룬 조각·일반 개조가 초기화되지만 [3D 트로피 도감 · 황금 토큰 · 영구 개조]는 영구 유지됩니다!"
 	note_lbl.add_theme_font_size_override("font_size", 13)
 	note_lbl.add_theme_color_override("font_color", Color("#d8b4fe"))
 	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2337,7 +2554,7 @@ func _build_prestige_panel_contents() -> void:
 		reset_btn.text = "★ 지금 점포 확장 실행 -> 황금 토큰 +%d 획득!" % pending
 		_style_arcade_btn(reset_btn, Color("#701a75"), Color("#f472b6"), Color("#fde047"), 16)
 	else:
-		reset_btn.text = "점포 확장 잠김 (이번 런 누적 코인 %d 이상 필요)" % int(IncrementalState.PRESTIGE_MIN_RUN_COINS)
+		reset_btn.text = "점포 확장 잠김 (이번 런 누적 금화 %d 이상 필요)" % int(IncrementalState.PRESTIGE_MIN_RUN_COINS)
 		reset_btn.disabled = true
 		_style_arcade_btn(reset_btn, Color("#1c1917"), Color("#57534e"), Color("#a8a29e"), 14)
 	reset_btn.pressed.connect(func():
@@ -2464,7 +2681,7 @@ func _build_collection_panel_contents() -> void:
 	m_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mv.add_child(m_title)
 	var m_body := Label.new()
-	m_body.text = "  └─ 정밀 조준 Lv.%d (%d회 | 5: 판정창+15%%, 15: 코인 1.65x)\n  └─ 눈사태 연쇄 Lv.%d (%d회 | 5: 배율+0.15x, 15: 피버+10%%)\n  └─ 베테랑 크레인 Lv.%d (%d회 | 20: 이속+8%%, 60: 오프라인+5%%)" % [
+	m_body.text = "  └─ 정밀 조준 Lv.%d (%d회 | 5: 판정창+15%%, 15: 금화 1.65x)\n  └─ 눈사태 연쇄 Lv.%d (%d회 | 5: 배율+0.15x, 15: 마나 폭주+10%%)\n  └─ 베테랑 크레인 Lv.%d (%d회 | 20: 이속+8%%, 60: 오프라인+5%%)" % [
 		IncrementalState.get_mastery_level("perfect"), IncrementalState.mastery_perfects,
 		IncrementalState.get_mastery_level("avalanche"), IncrementalState.mastery_avalanches,
 		IncrementalState.get_mastery_level("captures"), IncrementalState.mastery_captures,
@@ -2514,7 +2731,7 @@ func _build_collection_panel_contents() -> void:
 	# 2) Tier 2/5 + 5/5 Set Bonus Cards + Prize Lists by Tier (#08, #19)
 	var half_descs: Dictionary = {
 		1: "2/5 중간 보너스: 인양력 +6%",
-		2: "2/5 중간 보너스: 눈사태 +0.3s · 고철 +10%",
+		2: "2/5 중간 보너스: 눈사태 +0.3s · 룬 조각 +10%",
 		3: "2/5 중간 보너스: 확장 토큰 +1",
 	}
 	for tier_id in [1, 2, 3]:
@@ -2608,13 +2825,13 @@ func _show_shift_summary(summary: Dictionary) -> void:
 			_shift_title_lbl.text = "교대 정산 완료 (더블 업 실패)"
 			_shift_title_lbl.add_theme_color_override("font_color", Color("#fca5a5"))
 		elif can_double:
-			_shift_title_lbl.text = "교대 정산 — Press Your Luck"
+			_shift_title_lbl.text = "교대 정산 — 더블 업"
 			_shift_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 		else:
 			_shift_title_lbl.text = "교대 정산 완료"
 			_shift_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 
-	var txt: String = "교대 #%d 결과\n추출 성공: %d회 / 실패: %d회\n획득 코인: +%d (고철 +%d)\n진열장 패시브: +%.1f 코인/초" % [
+	var txt: String = "교대 #%d 결과\n추출 성공: %d회 / 실패: %d회\n획득 금화: +%d (룬 조각 +%d)\n진열장 패시브: +%.1f 금화/초" % [
 		int(summary.get("shift_number", 1)),
 		int(summary.get("captures", 0)),
 		int(summary.get("misses", 0)),
@@ -2623,11 +2840,11 @@ func _show_shift_summary(summary: Dictionary) -> void:
 		float(summary.get("passive_cps", 0.0)),
 	]
 	if float(summary.get("vacuum_coins", 0.0)) > 0.0:
-		txt += "\n구티어 자동 수거 드론: +%d 코인" % int(summary["vacuum_coins"])
+		txt += "\n구티어 자동 수거 드론: +%d 금화" % int(summary["vacuum_coins"])
 	if outcome == "won":
-		txt += "\n★ 더블 업 대성공! 보너스 +%d 코인 추가 획득!" % int(delta_c)
+		txt += "\n★ 더블 업 대성공! 보너스 +%d 금화 추가 획득!" % int(delta_c)
 	elif outcome == "lost":
-		txt += "\n◆ 더블 업 실패: %d 코인 반납 (나머지 수익 안전 보존)" % int(delta_c)
+		txt += "\n◆ 더블 업 실패: %d 금화 반납 (나머지 수익 안전 보존)" % int(delta_c)
 	var pend: int = int(summary.get("pending_tokens", 0))
 	if pend > 0:
 		txt += "\n★ 점포 확장 가능! 지금 환생 시 황금 토큰 +%d" % pend
@@ -2764,88 +2981,52 @@ func _step_milestone_toast(real_dt: float) -> void:
 func _refresh_hud() -> void:
 	if _lbl_coins == null:
 		return
-	_lbl_coins.text = "코인 %d (+%.1f/s)" % [int(IncrementalState.coins), IncrementalState.get_passive_cps()]
-	_lbl_scrap.text = "고철 %d" % IncrementalState.scrap
-	_lbl_tokens.visible = (IncrementalState.golden_tokens > 0 or IncrementalState.prestige_count > 0)
+	var is_p_hud: bool = _is_portrait_ui()
+	_lbl_coins.text = "◆ %d" % int(IncrementalState.coins)
+	_lbl_scrap.text = "룬 조각 %d" % IncrementalState.scrap
 	_lbl_tokens.text = "토큰 %d" % IncrementalState.golden_tokens
 	if IncrementalState.double_or_nothing_active:
-		_lbl_energy.text = "★ BONUS 1회 (더블 업!)"
-		_lbl_energy.add_theme_color_override("font_color", Color("#fde047"))
+		_lbl_energy.text = "★ 1회"
+		_lbl_energy.add_theme_color_override("font_color", Color("#fcd34d"))
 	else:
-		_lbl_energy.text = "EN %d/%d (교대#%d)" % [IncrementalState.energy_left, IncrementalState.get_max_energy(), IncrementalState.shift_number]
-		_lbl_energy.add_theme_color_override("font_color", Color("#86efac"))
+		_lbl_energy.text = "◈ %d/%d" % [IncrementalState.energy_left, IncrementalState.get_max_energy()]
+		_lbl_energy.add_theme_color_override("font_color", Color("#7dd3fc"))
 	_lbl_capacity.text = "인양 %.2fkg" % IncrementalState.get_lift_capacity_kg()
-	_lbl_trophies.text = "도감 %d/%d" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
+	_lbl_trophies.text = "▣ %d/%d" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
+	if _success_pct_lbl != null:
+		_success_pct_lbl.text = "%d%%" % IncrementalState.get_double_or_nothing_est_success_pct()
 	if _lbl_synergy != null:
 		if IncrementalState.active_synergy_id != "":
 			var mdef: Dictionary = SynergyModuleData.get_module(IncrementalState.active_synergy_id)
-			_lbl_synergy.visible = not mdef.is_empty()
+			_lbl_synergy.visible = false
 			if not mdef.is_empty():
 				_lbl_synergy.text = "★ 모듈: %s" % String(mdef["short_name"])
-				_lbl_synergy.add_theme_color_override("font_color", Color(String(mdef["color"])))
 		else:
 			_lbl_synergy.visible = false
 	if _lbl_evolutions != null:
 		var evo_tags: PackedStringArray = []
-		var last_evo_color: String = "#fde047"
 		for eid in ClawEvolutionData.get_all_ids():
 			if IncrementalState.has_evolution(eid):
 				var edef: Dictionary = ClawEvolutionData.get_evolution(eid)
 				evo_tags.append("[%s]" % String(edef.get("short_name", eid)))
-				last_evo_color = String(edef.get("color", "#fde047"))
 		if evo_tags.size() > 0:
-			_lbl_evolutions.visible = true
 			_lbl_evolutions.text = "★ 진화: %s" % " ".join(evo_tags)
-			var badge_col := Color("#fde047") if (evo_tags.size() >= 2 or IncrementalState.has_evolution("midas_alchemy_claw")) else Color(last_evo_color)
-			_lbl_evolutions.add_theme_color_override("font_color", badge_col)
-		else:
-			_lbl_evolutions.visible = false
+		_lbl_evolutions.visible = false
 	if _lbl_combo != null:
-		var cm: float = IncrementalState.get_combo_mult()
-		if cm > 1.01:
-			_lbl_combo.visible = true
-			_lbl_combo.text = "★ COMBO x%d (x%.2f)" % [IncrementalState.consecutive_captures, cm]
-		else:
-			_lbl_combo.visible = false
+		_lbl_combo.visible = false
 	if _lbl_pity != null:
 		_lbl_pity.text = "천장 %d/%d" % [IncrementalState.pity_counter, IncrementalState.PITY_THRESHOLD]
 
-	var is_p_hud: bool = _is_portrait_ui()
-	if _btn_prestige != null:
-		var pend: int = IncrementalState.get_pending_prestige_tokens()
-		var f_pr: int = 14 if is_p_hud else 13
-		if pend > 0:
-			_btn_prestige.text = ("확장 +%d" % pend) if is_p_hud else (("★ 확장 +%d" % pend) if _is_compact_controls else ("★ 확장 +%d [P]" % pend))
-			_style_arcade_btn(_btn_prestige, Color("#701a75"), Color("#fde047"), Color("#fde047"), f_pr)
-		else:
-			var pct: int = clampi(int(floor((IncrementalState.run_coins / IncrementalState.PRESTIGE_MIN_RUN_COINS) * 100.0)), 0, 99)
-			_btn_prestige.text = ("확장%d%%" % pct) if is_p_hud else ("확장 %d%%" % pct)
-			_style_arcade_btn(_btn_prestige, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), f_pr)
-
-	if _btn_upg != null:
-		var aff: int = IncrementalState.get_affordable_upgrade_count()
-		var f_up: int = 15 if is_p_hud else 16
-		if aff > 0:
-			_btn_upg.text = ("★개조(%d)" % aff) if is_p_hud else (("★ 개조 (%d)" % aff) if _is_compact_controls else ("★ 개조 (%d) [U]" % aff))
-			_style_arcade_btn(_btn_upg, Color("#78350f"), Color("#fde047"), Color("#fef08a"), f_up)
-		else:
-			_btn_upg.text = "개조" if _is_compact_controls else "개조 [U]"
-			_style_arcade_btn(_btn_upg, Color("#4a2d10"), Color("#f59e0b"), Color("#fde047"), f_up)
-
-	if IncrementalState.get_upgrade_level("auto_claw_ai") <= 0:
-		_btn_auto.text = "오토*" if is_p_hud else "오토 잠김"
-	elif IncrementalState.auto_claw_enabled:
-		_btn_auto.text = "오토ON" if is_p_hud else "오토 ON"
+	if not is_p_hud:
+		if _btn_prestige != null:
+			var pend: int = IncrementalState.get_pending_prestige_tokens()
+			_btn_prestige.text = ("확장 +%d" % pend) if pend > 0 else "확장"
+			_style_arcade_btn(_btn_prestige, Color("#14100c"), Color("#fcd34d") if pend > 0 else Color("#d4a23c"), Color("#fcd34d") if pend > 0 else Color("#fef3c7"), 22)
+		if _btn_upg != null:
+			var aff: int = IncrementalState.get_affordable_upgrade_count()
+			_btn_upg.text = ("개조(%d)" % aff) if aff > 0 else "개조"
+			_style_arcade_btn(_btn_upg, Color("#24180d") if aff > 0 else Color("#14100c"), Color("#fcd34d") if aff > 0 else Color("#d4a23c"), Color("#fcd34d"), 22)
 	else:
-		_btn_auto.text = "수동" if is_p_hud else "수동 모드"
-
-	for tid in _tier_buttons.keys():
-		var b: Button = _tier_buttons[tid]
-		var unlocked: bool = IncrementalState.is_tier_unlocked(int(tid))
-		var active: bool = IncrementalState.current_tier == int(tid)
-		if active:
-			b.text = "[T%d]" % int(tid)
-		elif unlocked:
-			b.text = "T%d" % int(tid)
-		else:
-			b.text = "T%d*" % int(tid)
+		if _menu_upg_lbl != null:
+			var aff_p: int = IncrementalState.get_affordable_upgrade_count()
+			_menu_upg_lbl.text = ("개조(%d)" % aff_p) if aff_p > 0 else "개조"

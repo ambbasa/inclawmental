@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqoq51cq7hfpk"
-path="res://.godot/imported/bg_stage_portrait_1080x1920.jpg-062ab5c29c69972ce8a5d4fe793a1b62.ctex"
+uid="uid://desf0wmrjwnie"
+path="res://.godot/imported/bg_library_portrait.jpg-0ff0412f91b7110f0a6fea4937eff521.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/bg_stage_portrait_1080x1920.jpg"
-dest_files=["res://.godot/imported/bg_stage_portrait_1080x1920.jpg-062ab5c29c69972ce8a5d4fe793a1b62.ctex"]
+source_file="res://assets/textures/bg_library_portrait.jpg"
+dest_files=["res://.godot/imported/bg_library_portrait.jpg-0ff0412f91b7110f0a6fea4937eff521.ctex"]
 
 [params]
 

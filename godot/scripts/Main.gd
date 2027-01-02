@@ -87,7 +87,7 @@ func _update_responsive_camera() -> void:
 	var phys_sz := Vector2(win.size) if (win != null and win.size.x > 0 and win.size.y > 0) else get_viewport().get_visible_rect().size
 	var is_portrait: bool = phys_sz.y > phys_sz.x and phys_sz.x > 0.0
 	if trophy_shelf != null:
-		trophy_shelf.visible = not is_portrait
+		trophy_shelf.visible = false
 	if _backdrop_rect != null:
 		var target_bg: Texture2D = _bg_portrait_tex if is_portrait else _bg_landscape_tex
 		if target_bg != null and _backdrop_rect.texture != target_bg:
@@ -98,17 +98,17 @@ func _update_responsive_camera() -> void:
 		_base_cam_pos = Vector3(3.15, 1.32, 0.08) if is_portrait else Vector3(3.45, 1.24, 0.08)
 		_cam_target = Vector3(0.0, 0.90, 0.08) if is_portrait else Vector3(0.0, 0.82, 0.08)
 	elif is_portrait:
-		# Portrait mobile: full-bleed cabinet interior framing (fills width edge-to-edge, zero top/bottom black void)
+		# Portrait Wizard Tower framing: full cabinet & top blue rune crest visible between slim HUD and bottom console
 		camera.keep_aspect = Camera3D.KEEP_WIDTH
-		_base_fov = 40.0
-		_base_cam_pos = Vector3(0.0, 1.48, 4.35)
-		_cam_target = Vector3(0.0, 1.18, 0.0)
+		_base_fov = 45.0
+		_base_cam_pos = Vector3(0.0, 1.48, 5.85)
+		_cam_target = Vector3(0.0, 1.12, 0.0)
 	else:
-		# Landscape desktop/tablet: Clawmancer exact framing + Trophy Shelf on right
+		# Landscape PC Wizard Tower framing: centered full cabinet + top crest over blurred library shelves
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		_base_fov = 50.0
-		_base_cam_pos = Vector3(0.42, 1.08, 5.25)
-		_cam_target = Vector3(0.42, 0.96, 0.0)
+		_base_fov = 48.0
+		_base_cam_pos = Vector3(0.0, 1.38, 8.45)
+		_cam_target = Vector3(0.0, 1.18, 0.0)
 	camera.fov = _base_fov
 	camera.position = _base_cam_pos
 	camera.look_at(_cam_target, Vector3.UP)
@@ -259,8 +259,8 @@ func _build_viewport_and_world() -> void:
 	world_layer.layer = 0
 	add_child(world_layer)
 
-	_bg_portrait_tex = load("res://assets/textures/bg_stage_portrait_1080x1920.jpg") as Texture2D
-	_bg_landscape_tex = load("res://assets/textures/bg_stage_landscape_2560x1440.jpg") as Texture2D
+	_bg_portrait_tex = load("res://assets/textures/bg_library_portrait.jpg") as Texture2D
+	_bg_landscape_tex = load("res://assets/textures/bg_library_landscape.jpg") as Texture2D
 
 	_backdrop_rect = TextureRect.new()
 	_backdrop_rect.name = "ArcadeBackdrop"
