@@ -54,6 +54,18 @@ var _icon_upgrade: Texture2D
 var _icon_settings: Texture2D
 var _icon_tap: Texture2D
 var _icon_shake: Texture2D
+var _icon_prestige: Texture2D
+var _icon_double_up: Texture2D
+var _icon_offline: Texture2D
+var _icon_trophy: Texture2D
+var _icon_sound: Texture2D
+var _icon_buy_all: Texture2D
+var _cat_icons: Dictionary = {}
+var _tex_modal_frame: Texture2D
+var _tex_console_deck: Texture2D
+var _tex_success_ring: Texture2D
+var _modal_dimmer: ColorRect
+var _btn_ti_close: Button
 var _stat_coins_box: HBoxContainer
 var _stat_energy_box: HBoxContainer
 var _stat_trophies_box: HBoxContainer
@@ -183,6 +195,7 @@ func _ready() -> void:
 	_build_popup_layer()
 	_build_bottom_controls()
 	_build_toast()
+	_build_modal_dimmer()
 	_build_double_banner()
 	_build_upgrade_modal()
 	_build_shift_summary_modal()
@@ -363,10 +376,13 @@ func _style_arcade_btn(btn: Button, bg: Color = Color("#241b14"), border: Color 
 	pressed_sb.border_width_bottom = 2
 	pressed_sb.shadow_size = 2
 	pressed_sb.shadow_offset = Vector2(0, 1)
+	var focus_sb := _make_brass_panel(bg.lightened(0.10), Color("#38bdf8"), 8)
+	focus_sb.set_border_width_all(3)
+	focus_sb.border_width_bottom = 4
 	btn.add_theme_stylebox_override("normal", normal_sb)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", pressed_sb)
-	btn.add_theme_stylebox_override("focus", hover_sb)
+	btn.add_theme_stylebox_override("focus", focus_sb)
 
 
 func _style_circle_arcade_btn(btn: Button, bg: Color, border: Color, font_col: Color, font_sz: int, rim_w: int = 3, glow_col: Color = Color(0, 0, 0, 0)) -> void:
@@ -404,10 +420,11 @@ func _style_circle_arcade_btn(btn: Button, bg: Color, border: Color, font_col: C
 	var normal_sb: StyleBoxFlat = make_sb.call(bg, border, rim_w + 2, 4, 2.0)
 	var hover_sb: StyleBoxFlat = make_sb.call(bg.lightened(0.14), border.lightened(0.18), rim_w + 2, 5, 2.0)
 	var pressed_sb: StyleBoxFlat = make_sb.call(bg.darkened(0.16), Color("#fcd34d"), rim_w, 2, 1.0)
+	var focus_sb: StyleBoxFlat = make_sb.call(bg.lightened(0.10), Color("#38bdf8"), rim_w + 2, 6, 0.0)
 	btn.add_theme_stylebox_override("normal", normal_sb)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", pressed_sb)
-	btn.add_theme_stylebox_override("focus", hover_sb)
+	btn.add_theme_stylebox_override("focus", focus_sb)
 
 
 func _style_pill_arcade_btn(btn: Button, bg: Color, border: Color, font_col: Color, font_sz: int) -> void:
@@ -428,10 +445,14 @@ func _style_pill_arcade_btn(btn: Button, bg: Color, border: Color, font_col: Col
 	var pressed_sb := _make_brass_panel(bg.darkened(0.16), Color("#fde047"), 24)
 	pressed_sb.border_width_top = 3
 	pressed_sb.border_width_bottom = 2
+	var focus_sb := _make_brass_panel(bg.lightened(0.10), Color("#38bdf8"), 24)
+	focus_sb.set_border_width_all(3)
+	focus_sb.content_margin_left = 10
+	focus_sb.content_margin_right = 10
 	btn.add_theme_stylebox_override("normal", normal_sb)
 	btn.add_theme_stylebox_override("hover", hover_sb)
 	btn.add_theme_stylebox_override("pressed", pressed_sb)
-	btn.add_theme_stylebox_override("focus", hover_sb)
+	btn.add_theme_stylebox_override("focus", focus_sb)
 
 
 func _load_fantasy_icons() -> void:
@@ -442,6 +463,103 @@ func _load_fantasy_icons() -> void:
 	_icon_settings = load("res://assets/ui/fantasy/icons/icon_settings.png") as Texture2D
 	_icon_tap = load("res://assets/ui/fantasy/icons/icon_tap.png") as Texture2D
 	_icon_shake = load("res://assets/ui/fantasy/icons/icon_shake.png") as Texture2D
+	_icon_prestige = load("res://assets/ui/fantasy/icons/icon_prestige.png") as Texture2D
+	_icon_double_up = load("res://assets/ui/fantasy/icons/icon_double_up.png") as Texture2D
+	_icon_offline = load("res://assets/ui/fantasy/icons/icon_offline.png") as Texture2D
+	_icon_trophy = load("res://assets/ui/fantasy/icons/icon_trophy.png") as Texture2D
+	_icon_sound = load("res://assets/ui/fantasy/icons/icon_sound.png") as Texture2D
+	_icon_buy_all = load("res://assets/ui/fantasy/icons/icon_buy_all.png") as Texture2D
+	_cat_icons = {
+		"torque": load("res://assets/ui/fantasy/icons/icon_cat_torque.png") as Texture2D,
+		"prongs": load("res://assets/ui/fantasy/icons/icon_cat_prongs.png") as Texture2D,
+		"special": load("res://assets/ui/fantasy/icons/icon_cat_special.png") as Texture2D,
+		"mobility": load("res://assets/ui/fantasy/icons/icon_cat_mobility.png") as Texture2D,
+		"chute": load("res://assets/ui/fantasy/icons/icon_cat_chute.png") as Texture2D,
+		"auto": load("res://assets/ui/fantasy/icons/icon_cat_auto.png") as Texture2D,
+	}
+	_tex_modal_frame = load("res://assets/ui/fantasy/panels/panel_modal_frame.png") as Texture2D
+	_tex_console_deck = load("res://assets/ui/fantasy/panels/console_deck_bar.png") as Texture2D
+	_tex_success_ring = load("res://assets/ui/fantasy/panels/badge_success_ring.png") as Texture2D
+
+
+func _make_fantasy_modal_panel(pad_x: float = 48.0, pad_y: float = 44.0) -> StyleBox:
+	if _tex_modal_frame != null:
+		var sb := StyleBoxTexture.new()
+		sb.texture = _tex_modal_frame
+		sb.texture_margin_left = 72.0
+		sb.texture_margin_right = 72.0
+		sb.texture_margin_top = 72.0
+		sb.texture_margin_bottom = 72.0
+		sb.content_margin_left = pad_x
+		sb.content_margin_right = pad_x
+		sb.content_margin_top = pad_y
+		sb.content_margin_bottom = pad_y
+		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		return sb
+	return _make_brass_panel(Color(0.08, 0.06, 0.05, 0.97), Color("#d4a84f"), 14)
+
+
+func _make_console_deck_panel(pad_x: float = 0.0, pad_y: float = 0.0) -> StyleBox:
+	if _tex_console_deck != null:
+		var sb := StyleBoxTexture.new()
+		sb.texture = _tex_console_deck
+		sb.texture_margin_left = 44.0
+		sb.texture_margin_right = 44.0
+		sb.texture_margin_top = 44.0
+		sb.texture_margin_bottom = 44.0
+		sb.content_margin_left = pad_x
+		sb.content_margin_right = pad_x
+		sb.content_margin_top = pad_y
+		sb.content_margin_bottom = pad_y
+		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		return sb
+	return _make_brass_panel(Color(0.065, 0.048, 0.036, 0.94), Color("#d4a23c"), 10)
+
+
+func _make_icon_rect(tex: Texture2D, sz: int = 24) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.custom_minimum_size = Vector2(sz, sz)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func _build_modal_dimmer() -> void:
+	_modal_dimmer = ColorRect.new()
+	_modal_dimmer.name = "ModalBackdropDimmer"
+	_modal_dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modal_dimmer.color = Color(0.02, 0.015, 0.01, 0.68)
+	_modal_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_modal_dimmer.z_index = 18
+	_modal_dimmer.visible = false
+	add_child(_modal_dimmer)
+
+
+func _sync_modal_ux_state(focus_target: Control = null) -> void:
+	var any_open: bool = (
+		(_upgrade_modal != null and _upgrade_modal.visible)
+		or (_shift_modal != null and _shift_modal.visible)
+		or (_settings_modal != null and _settings_modal.visible)
+		or (_offline_modal != null and _offline_modal.visible)
+		or (_trophy_inspect_panel != null and _trophy_inspect_panel.visible)
+	)
+	if _modal_dimmer != null:
+		_modal_dimmer.visible = any_open
+	var f_mode: Control.FocusBehaviorRecursive = Control.FOCUS_BEHAVIOR_DISABLED if any_open else Control.FOCUS_BEHAVIOR_INHERITED
+	var m_mode: Control.MouseBehaviorRecursive = Control.MOUSE_BEHAVIOR_DISABLED if any_open else Control.MOUSE_BEHAVIOR_INHERITED
+	if _top_bar != null:
+		_top_bar.focus_behavior_recursive = f_mode
+		_top_bar.mouse_behavior_recursive = m_mode
+	if _bottom_root != null:
+		_bottom_root.focus_behavior_recursive = f_mode
+		_bottom_root.mouse_behavior_recursive = m_mode
+	if any_open and focus_target != null and focus_target.is_visible_in_tree():
+		focus_target.grab_focus()
 
 
 func _make_stat_icon_box(tex: Texture2D, lbl: Label) -> Array:
@@ -724,18 +842,27 @@ func _build_wizard_overlays() -> void:
 	_success_badge_panel.name = "ExpectedSuccessBadge"
 	_success_badge_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_success_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var badge_sb := StyleBoxFlat.new()
-	badge_sb.bg_color = Color(0.06, 0.045, 0.035, 0.88)
-	badge_sb.border_color = Color("#d4a23c")
-	badge_sb.set_border_width_all(4)
-	badge_sb.set_corner_radius_all(999)
-	badge_sb.anti_aliasing = true
-	badge_sb.anti_aliasing_size = 1.5
-	badge_sb.content_margin_left = 6
-	badge_sb.content_margin_right = 6
-	badge_sb.content_margin_top = 8
-	badge_sb.content_margin_bottom = 8
-	_success_badge_panel.add_theme_stylebox_override("panel", badge_sb)
+	if _tex_success_ring != null:
+		var ring_sb := StyleBoxTexture.new()
+		ring_sb.texture = _tex_success_ring
+		ring_sb.content_margin_left = 6
+		ring_sb.content_margin_right = 6
+		ring_sb.content_margin_top = 8
+		ring_sb.content_margin_bottom = 8
+		_success_badge_panel.add_theme_stylebox_override("panel", ring_sb)
+	else:
+		var badge_sb := StyleBoxFlat.new()
+		badge_sb.bg_color = Color(0.06, 0.045, 0.035, 0.88)
+		badge_sb.border_color = Color("#d4a23c")
+		badge_sb.set_border_width_all(4)
+		badge_sb.set_corner_radius_all(999)
+		badge_sb.anti_aliasing = true
+		badge_sb.anti_aliasing_size = 1.5
+		badge_sb.content_margin_left = 6
+		badge_sb.content_margin_right = 6
+		badge_sb.content_margin_top = 8
+		badge_sb.content_margin_bottom = 8
+		_success_badge_panel.add_theme_stylebox_override("panel", badge_sb)
 	add_child(_success_badge_panel)
 
 	var bv := VBoxContainer.new()
@@ -927,17 +1054,7 @@ func _build_bottom_controls() -> void:
 	_console_apron.offset_top = -152.0
 	_console_apron.offset_bottom = 0.0
 	_console_apron.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var apron_sb := StyleBoxFlat.new()
-	apron_sb.bg_color = Color(0.11, 0.068, 0.044, 0.96)
-	apron_sb.border_width_top = 4
-	apron_sb.border_width_left = 0
-	apron_sb.border_width_right = 0
-	apron_sb.border_width_bottom = 0
-	apron_sb.border_color = Color("#c89d4c")
-	apron_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-	apron_sb.shadow_size = 10
-	apron_sb.shadow_offset = Vector2(0, -3)
-	_console_apron.add_theme_stylebox_override("panel", apron_sb)
+	_console_apron.add_theme_stylebox_override("panel", _make_console_deck_panel(0.0, 0.0))
 	_console_apron.visible = false
 	_bottom_root.add_child(_console_apron)
 
@@ -946,7 +1063,7 @@ func _build_bottom_controls() -> void:
 	_pc_left_plate.name = "PCLeftConsolePlate"
 	_pc_left_plate.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_pc_left_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pc_left_plate.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.065, 0.048, 0.036, 0.94), Color("#d4a23c"), 10))
+	_pc_left_plate.add_theme_stylebox_override("panel", _make_console_deck_panel(0.0, 0.0))
 	_pc_left_plate.visible = false
 	_bottom_root.add_child(_pc_left_plate)
 
@@ -954,7 +1071,7 @@ func _build_bottom_controls() -> void:
 	_pc_right_plate.name = "PCRightConsolePlate"
 	_pc_right_plate.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_pc_right_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pc_right_plate.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.065, 0.048, 0.036, 0.94), Color("#d4a23c"), 10))
+	_pc_right_plate.add_theme_stylebox_override("panel", _make_console_deck_panel(0.0, 0.0))
 	_pc_right_plate.visible = false
 	_bottom_root.add_child(_pc_right_plate)
 
@@ -1238,7 +1355,7 @@ func _build_toast() -> void:
 	_trophy_inspect_panel.offset_bottom = 155.0
 	_trophy_inspect_panel.visible = false
 	_trophy_inspect_panel.z_index = 25
-	_trophy_inspect_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.96), Color("#fde047"), 14))
+	_trophy_inspect_panel.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(46.0, 42.0))
 	add_child(_trophy_inspect_panel)
 
 	var ti_vb := VBoxContainer.new()
@@ -1246,17 +1363,21 @@ func _build_toast() -> void:
 	_trophy_inspect_panel.add_child(ti_vb)
 
 	var ti_head := HBoxContainer.new()
+	ti_head.add_theme_constant_override("separation", 8)
 	ti_vb.add_child(ti_head)
+	if _icon_trophy != null:
+		ti_head.add_child(_make_icon_rect(_icon_trophy, 22))
 	var ti_kicker := Label.new()
-	ti_kicker.text = "★ 트로피 상세 정보"
+	ti_kicker.text = "트로피 상세 정보"
 	ti_kicker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ti_kicker.add_theme_font_size_override("font_size", 13)
+	ti_kicker.add_theme_font_size_override("font_size", 14)
 	ti_kicker.add_theme_color_override("font_color", Color("#fcd34d"))
 	ti_head.add_child(ti_kicker)
 	var ti_close := Button.new()
+	_btn_ti_close = ti_close
 	ti_close.text = "닫기 [X]"
 	_style_arcade_btn(ti_close, Color("#292524"), Color("#b88e44"), Color("#fef3c7"), 12)
-	ti_close.custom_minimum_size = Vector2(72, 28)
+	ti_close.custom_minimum_size = Vector2(72, 30)
 	ti_close.pressed.connect(close_trophy_inspect)
 	ti_head.add_child(ti_close)
 
@@ -1344,19 +1465,29 @@ func _build_toast() -> void:
 	_settings_modal.offset_bottom = 255.0
 	_settings_modal.visible = false
 	_settings_modal.z_index = 28
-	_settings_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.97), Color("#c89d4c"), 14))
+	_settings_modal.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(46.0, 42.0))
 	add_child(_settings_modal)
 
+	var s_scroll := ScrollContainer.new()
+	s_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_settings_modal.add_child(s_scroll)
+
 	var svb := VBoxContainer.new()
+	svb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	svb.add_theme_constant_override("separation", 10)
-	_settings_modal.add_child(svb)
+	s_scroll.add_child(svb)
 
 	var s_head := HBoxContainer.new()
+	s_head.add_theme_constant_override("separation", 8)
 	svb.add_child(s_head)
+	if _icon_settings != null:
+		s_head.add_child(_make_icon_rect(_icon_settings, 24))
 	var s_title := Label.new()
-	s_title.text = "★ 서재 설정 & 접근성"
+	s_title.text = "서재 설정 & 접근성"
 	s_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s_title.add_theme_font_size_override("font_size", 16)
+	s_title.add_theme_font_size_override("font_size", 18)
 	s_title.add_theme_color_override("font_color", Color("#fde047"))
 	s_head.add_child(s_title)
 	var s_close := Button.new()
@@ -1369,7 +1500,10 @@ func _build_toast() -> void:
 
 	# Mute row
 	var r_mute := HBoxContainer.new()
+	r_mute.add_theme_constant_override("separation", 6)
 	svb.add_child(r_mute)
+	if _icon_sound != null:
+		r_mute.add_child(_make_icon_rect(_icon_sound, 18))
 	var l_mute := Label.new()
 	l_mute.text = "전체 사운드 [M]"
 	l_mute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1538,7 +1672,8 @@ func _build_upgrade_modal() -> void:
 	_upgrade_modal = PanelContainer.new()
 	_upgrade_modal.set_anchors_preset(Control.PRESET_CENTER)
 	_upgrade_modal.visible = false
-	_upgrade_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.07, 0.05, 0.96), Color("#d4a84f"), 12))
+	_upgrade_modal.z_index = 22
+	_upgrade_modal.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(46.0, 42.0))
 	add_child(_upgrade_modal)
 
 	var root_v := VBoxContainer.new()
@@ -1546,7 +1681,10 @@ func _build_upgrade_modal() -> void:
 	_upgrade_modal.add_child(root_v)
 
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
 	root_v.add_child(header)
+	if _icon_upgrade != null:
+		header.add_child(_make_icon_rect(_icon_upgrade, 26))
 	_upgrade_title_lbl = Label.new()
 	_upgrade_title_lbl.text = "기계 개조 공방 · 스킬 트리 & 점포 확장"
 	_upgrade_title_lbl.add_theme_font_size_override("font_size", 19)
@@ -1557,6 +1695,8 @@ func _build_upgrade_modal() -> void:
 	_btn_buy_all_upg.name = "BuyAllAffordableButton"
 	_btn_buy_all_upg.text = "★ 일괄 개조"
 	_style_arcade_btn(_btn_buy_all_upg, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 14)
+	if _icon_buy_all != null:
+		_set_btn_png_icon(_btn_buy_all_upg, _icon_buy_all, 18)
 	_btn_buy_all_upg.pressed.connect(func():
 		var n: int = IncrementalState.buy_all_affordable_upgrades()
 		if n > 0:
@@ -1587,6 +1727,8 @@ func _build_upgrade_modal() -> void:
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size = Vector2(0, 36)
 		_style_arcade_btn(tb, Color("#241b14"), Color("#b88e44"), Color("#fef3c7"), 14)
+		if _cat_icons.has(cid) and _cat_icons[cid] != null:
+			_set_btn_png_icon(tb, _cat_icons[cid] as Texture2D, 20)
 		tb.pressed.connect(func():
 			_selected_cat = cid
 			_rebuild_upgrade_list()
@@ -1605,6 +1747,8 @@ func _build_upgrade_modal() -> void:
 	_btn_prestige_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_prestige_tab.custom_minimum_size = Vector2(0, 38)
 	_style_arcade_btn(_btn_prestige_tab, Color("#2e1065"), Color("#c084fc"), Color("#f5d0fe"), 14)
+	if _icon_prestige != null:
+		_set_btn_png_icon(_btn_prestige_tab, _icon_prestige, 20)
 	_btn_prestige_tab.pressed.connect(func():
 		_selected_cat = "prestige"
 		_rebuild_upgrade_list()
@@ -1616,6 +1760,8 @@ func _build_upgrade_modal() -> void:
 	_btn_collection_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_collection_tab.custom_minimum_size = Vector2(0, 38)
 	_style_arcade_btn(_btn_collection_tab, Color("#1e293b"), Color("#38bdf8"), Color("#e0f2fe"), 14)
+	if _icon_trophy != null:
+		_set_btn_png_icon(_btn_collection_tab, _icon_trophy, 20)
 	_btn_collection_tab.pressed.connect(func():
 		_selected_cat = "collection"
 		_rebuild_upgrade_list()
@@ -1623,7 +1769,9 @@ func _build_upgrade_modal() -> void:
 	special_tabs.add_child(_btn_collection_tab)
 
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root_v.add_child(scroll)
 
 	_upgrade_list_box = VBoxContainer.new()
@@ -1663,7 +1811,8 @@ func _build_shift_summary_modal() -> void:
 	_shift_modal.offset_top = -270.0
 	_shift_modal.offset_bottom = 270.0
 	_shift_modal.visible = false
-	_shift_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.09, 0.07, 0.05, 0.97), Color("#f59e0b"), 12))
+	_shift_modal.z_index = 24
+	_shift_modal.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(46.0, 42.0))
 	add_child(_shift_modal)
 
 	var scroll := ScrollContainer.new()
@@ -1677,13 +1826,19 @@ func _build_shift_summary_modal() -> void:
 	v.add_theme_constant_override("separation", 10)
 	scroll.add_child(v)
 
+	var sh_head := HBoxContainer.new()
+	sh_head.alignment = BoxContainer.ALIGNMENT_CENTER
+	sh_head.add_theme_constant_override("separation", 8)
+	v.add_child(sh_head)
+	if _icon_double_up != null:
+		sh_head.add_child(_make_icon_rect(_icon_double_up, 26))
 	_shift_title_lbl = Label.new()
 	_shift_title_lbl.text = "교대 정산 완료"
 	_shift_title_lbl.add_theme_font_size_override("font_size", 21)
 	_shift_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 	_shift_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_shift_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_shift_title_lbl)
+	_shift_title_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	sh_head.add_child(_shift_title_lbl)
 
 	_shift_summary_lbl = Label.new()
 	_shift_summary_lbl.add_theme_font_size_override("font_size", 15)
@@ -1722,9 +1877,12 @@ func _build_shift_summary_modal() -> void:
 	_btn_double_or_nothing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_btn_double_or_nothing.custom_minimum_size = Vector2(0, 54)
 	_style_arcade_btn(_btn_double_or_nothing, Color("#7f1d1d"), Color("#fde047"), Color("#fef08a"), 15)
+	if _icon_double_up != null:
+		_set_btn_png_icon(_btn_double_or_nothing, _icon_double_up, 24)
 	_btn_double_or_nothing.pressed.connect(func():
 		if IncrementalState.start_double_or_nothing():
 			_shift_modal.visible = false
+			_sync_modal_ux_state()
 			_spawn_floating_popup("★ 더블 업 도전! 마지막 1회!", Color("#fde047"), 26)
 	)
 	v.add_child(_btn_double_or_nothing)
@@ -1739,6 +1897,8 @@ func _build_shift_summary_modal() -> void:
 	_btn_open_upg_shift.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_open_upg_shift.custom_minimum_size = Vector2(150, 48)
 	_style_arcade_btn(_btn_open_upg_shift, Color("#3a2614"), Color("#f59e0b"), Color("#fde047"), 15)
+	if _icon_upgrade != null:
+		_set_btn_png_icon(_btn_open_upg_shift, _icon_upgrade, 20)
 	_btn_open_upg_shift.pressed.connect(func():
 		_shift_modal.visible = false
 		IncrementalState.is_shift_summary_open = false
@@ -1753,6 +1913,7 @@ func _build_shift_summary_modal() -> void:
 	_style_arcade_btn(_btn_next_shift, Color("#14532d"), Color("#4ade80"), Color("#dcfce7"), 15)
 	_btn_next_shift.pressed.connect(func():
 		_shift_modal.visible = false
+		_sync_modal_ux_state()
 		IncrementalState.start_new_shift(true)
 	)
 	btn_row.add_child(_btn_next_shift)
@@ -1767,19 +1928,26 @@ func _build_offline_modal() -> void:
 	_offline_modal.offset_top = -145.0
 	_offline_modal.offset_bottom = 145.0
 	_offline_modal.visible = false
-	_offline_modal.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.04, 0.98), Color("#fde047"), 14))
+	_offline_modal.z_index = 26
+	_offline_modal.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(46.0, 42.0))
 	add_child(_offline_modal)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	_offline_modal.add_child(v)
 
+	var off_head := HBoxContainer.new()
+	off_head.alignment = BoxContainer.ALIGNMENT_CENTER
+	off_head.add_theme_constant_override("separation", 8)
+	v.add_child(off_head)
+	if _icon_offline != null:
+		off_head.add_child(_make_icon_rect(_icon_offline, 28))
 	var title := Label.new()
-	title.text = "★ 오프라인 진열장 수익 정산 ★"
+	title.text = "오프라인 진열장 수익 정산"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color("#fde047"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(title)
+	off_head.add_child(title)
 
 	_offline_body_lbl = Label.new()
 	_offline_body_lbl.add_theme_font_size_override("font_size", 15)
@@ -1789,12 +1957,15 @@ func _build_offline_modal() -> void:
 	v.add_child(_offline_body_lbl)
 
 	_offline_claim_btn = Button.new()
-	_offline_claim_btn.text = "★ 금화 수령하기"
+	_offline_claim_btn.text = "금화 수령하기"
 	_offline_claim_btn.custom_minimum_size = Vector2(260, 48)
 	_style_arcade_btn(_offline_claim_btn, Color("#14532d"), Color("#fde047"), Color("#fef08a"), 16)
+	if _icon_coin != null:
+		_set_btn_png_icon(_offline_claim_btn, _icon_coin, 22)
 	_offline_claim_btn.pressed.connect(func():
 		var gained: float = IncrementalState.claim_offline_earnings()
 		_offline_modal.visible = false
+		_sync_modal_ux_state()
 		if gained > 0.0:
 			_spawn_floating_popup("★ 오프라인 수익 +%d 금화!" % int(gained), Color("#fde047"), 26)
 	)
@@ -1820,8 +1991,9 @@ func _show_offline_modal(report: Dictionary) -> void:
 		auto_note,
 		earned,
 	]
-	_offline_claim_btn.text = "★ +%d 금화 수령하기" % earned
+	_offline_claim_btn.text = "+%d 금화 수령하기" % earned
 	_offline_modal.visible = true
+	_sync_modal_ux_state(_offline_claim_btn)
 
 func _move_node_to_parent(node: Control, target_parent: Node) -> void:
 	if node == null or target_parent == null or node.get_parent() == target_parent:
@@ -1967,9 +2139,10 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_set_btn_png_icon(_btn_codex, _icon_codex, 22)
 		_move_node_to_parent(_btn_prestige, _top_row1)
 		_btn_prestige.visible = true
-		_btn_prestige.icon = null
-		_btn_prestige.custom_minimum_size = Vector2(88, 42)
+		_btn_prestige.custom_minimum_size = Vector2(104, 42)
 		_style_arcade_btn(_btn_prestige, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 20)
+		if _icon_prestige != null:
+			_set_btn_png_icon(_btn_prestige, _icon_prestige, 22)
 		_move_node_to_parent(_btn_cfg, _top_row1)
 		_btn_cfg.visible = true
 		_btn_cfg.text = "설정"
@@ -2011,7 +2184,12 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_btn_settings_close.custom_minimum_size = Vector2(68, 49) if is_portrait else Vector2(82, 30)
 
 	# --- Modals (Upgrade / Collection / Shift Double-or-Nothing / Settings) ---
-	var mod_w: float = (vp.x - 20.0) if is_portrait else minf(vp.x - 24.0, 820.0)
+	var m_px: float = 42.0 if is_portrait else 56.0
+	var m_py: float = 56.0 if is_portrait else 58.0
+	for m_panel in [_upgrade_modal, _shift_modal, _settings_modal, _offline_modal, _trophy_inspect_panel]:
+		if m_panel != null:
+			m_panel.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(m_px, m_py))
+	var mod_w: float = (vp.x - 16.0) if is_portrait else minf(vp.x - 24.0, 840.0)
 	var mod_h: float = minf(vp.y - 96.0, 820.0) if is_portrait else minf(vp.y - 120.0, 580.0)
 	_upgrade_modal.offset_left = -mod_w * 0.5
 	_upgrade_modal.offset_right = mod_w * 0.5
@@ -2038,7 +2216,7 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_shift_modal.offset_top = -sm_h * 0.5
 		_shift_modal.offset_bottom = sm_h * 0.5
 		if _shift_title_lbl != null:
-			_shift_title_lbl.add_theme_font_size_override("font_size", 22)
+			_shift_title_lbl.add_theme_font_size_override("font_size", 19 if is_portrait else 22)
 		if _shift_summary_lbl != null:
 			_shift_summary_lbl.add_theme_font_size_override("font_size", 16)
 		if _synergy_header_lbl != null:
@@ -2171,8 +2349,8 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_update_drop_button_state()
 
 	if _settings_modal != null:
-		var sw: float = (vp.x - 20.0) if is_portrait else minf(vp.x - 24.0, 490.0)
-		var sh: float = minf(vp.y - 96.0, 620.0) if is_portrait else minf(vp.y - 100.0, 520.0)
+		var sw: float = (vp.x - 16.0) if is_portrait else minf(vp.x - 24.0, 540.0)
+		var sh: float = minf(vp.y - 88.0, 640.0) if is_portrait else minf(vp.y - 80.0, 560.0)
 		_settings_modal.offset_left = -sw * 0.5
 		_settings_modal.offset_right = sw * 0.5
 		_settings_modal.offset_top = -sh * 0.5
@@ -2191,6 +2369,19 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			_ms_toast_panel.offset_right = -16.0
 			_ms_toast_panel.offset_top = 104.0
 
+	# Mobile safe-area inset (notch / home indicator; 0 on desktop/headless)
+	if OS.has_feature("mobile"):
+		var safe: Rect2i = DisplayServer.get_display_safe_area()
+		var win_sz: Vector2i = DisplayServer.window_get_size()
+		if win_sz.y > 0 and safe.size.y > 0:
+			var sy: float = vp.y / float(win_sz.y)
+			var top_in: float = maxf(0.0, float(safe.position.y) * sy)
+			var bot_in: float = maxf(0.0, float(win_sz.y - safe.end.y) * sy)
+			if _top_bar != null:
+				_top_bar.offset_top = top_in
+			if _bottom_root != null:
+				_bottom_root.offset_bottom = -bot_in
+
 	_refresh_hud()
 
 
@@ -2207,12 +2398,14 @@ func toggle_settings_modal() -> void:
 		_reset_confirm_armed = false
 		_refresh_settings_modal()
 		_settings_modal.visible = true
+		_sync_modal_ux_state(_btn_settings_close)
 
 
 func close_settings_modal() -> void:
 	_reset_confirm_armed = false
 	if _settings_modal != null:
 		_settings_modal.visible = false
+	_sync_modal_ux_state()
 
 
 func _refresh_settings_modal() -> void:
@@ -2337,6 +2530,7 @@ func _update_onboarding_hint() -> void:
 func close_trophy_inspect() -> void:
 	if _trophy_inspect_panel != null:
 		_trophy_inspect_panel.visible = false
+	_sync_modal_ux_state()
 
 
 func _on_trophy_hovered(prize_id: String, screen_pos: Vector2) -> void:
@@ -2391,7 +2585,7 @@ func _show_trophy_inspect(prize_id: String) -> void:
 	var eff_cps: float = float(pdef.get("base_cps", 0.5)) * v_mult
 	var base_coins: int = int(roundf(float(pdef.get("base_coins", 10.0))))
 
-	_trophy_inspect_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.96), accent, 14))
+	_trophy_inspect_panel.add_theme_stylebox_override("panel", _make_fantasy_modal_panel(46.0, 42.0))
 	_ti_title.text = String(pdef.get("name", prize_id))
 	_ti_title.add_theme_color_override("font_color", accent)
 	_ti_badges.text = "[T%d 캐비닛]  ·  [%s 등급]  ·  최고 변이: %s" % [tier_id, rarity_kor, v_kor]
@@ -2407,12 +2601,14 @@ func _show_trophy_inspect(prize_id: String) -> void:
 	var set_status: String = "★ 5/5 풀세트 달성!" if IncrementalState.has_tier_set_bonus(tier_id) else ("◆ 2/5 중간 보너스 활성" if IncrementalState.has_tier_half_set_bonus(tier_id) else "미달성")
 	_ti_set_lbl.text = "T%d %s 세트 (%d/5 · %s) — %s" % [tier_id, String(sdef.get("name", "")), set_cnt, set_status, String(sdef.get("desc", ""))]
 	_trophy_inspect_panel.visible = true
+	_sync_modal_ux_state(_btn_ti_close)
 
 
 func close_upgrade_modal_for_reveal() -> void:
 	if _upgrade_modal != null and _upgrade_modal.visible:
 		_upgrade_modal.visible = false
 	IncrementalState.is_upgrade_modal_open = false
+	_sync_modal_ux_state()
 
 
 func _show_evolution_banner(_evo_id: String, evo_def: Dictionary) -> void:
@@ -2436,6 +2632,9 @@ func toggle_upgrade_modal() -> void:
 			_selected_cat = "torque"
 		_apply_responsive_layout()
 		_rebuild_upgrade_list()
+		_sync_modal_ux_state(_cat_buttons.get(_selected_cat, _btn_upg_close) as Control)
+	else:
+		_sync_modal_ux_state()
 
 
 func open_prestige_tab() -> void:
@@ -2444,6 +2643,7 @@ func open_prestige_tab() -> void:
 	IncrementalState.is_upgrade_modal_open = true
 	_apply_responsive_layout()
 	_rebuild_upgrade_list()
+	_sync_modal_ux_state(_btn_prestige_tab)
 
 
 func open_collection_tab() -> void:
@@ -2452,6 +2652,7 @@ func open_collection_tab() -> void:
 	IncrementalState.is_upgrade_modal_open = true
 	_apply_responsive_layout()
 	_rebuild_upgrade_list()
+	_sync_modal_ux_state(_btn_collection_tab)
 
 
 func _format_level_pips(lv: int, max_lv: int) -> String:
@@ -2524,8 +2725,8 @@ func _rebuild_upgrade_list() -> void:
 		card.add_theme_stylebox_override("panel", _make_brass_panel(card_bg, card_border, 8))
 		_upgrade_list_box.add_child(card)
 
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		var row: BoxContainer = VBoxContainer.new() if is_p_tab else HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8 if is_p_tab else 10)
 		card.add_child(row)
 
 		var info := VBoxContainer.new()
@@ -2539,6 +2740,7 @@ func _rebuild_upgrade_list() -> void:
 
 		var name_lbl := Label.new()
 		name_lbl.text = "%s%s  %s (%d/%d)" % [prefix, String(u["name"]), _format_level_pips(lv, max_lv), lv, max_lv]
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_lbl.add_theme_font_size_override("font_size", 15)
 		name_lbl.add_theme_color_override("font_color", Color("#fde047") if can_buy else (Color("#6ee7b7") if lv >= max_lv else (Color("#fef3c7") if prereq_ok else Color("#78716c"))))
 		info.add_child(name_lbl)
@@ -2572,7 +2774,9 @@ func _rebuild_upgrade_list() -> void:
 			info.add_child(evo_lbl)
 
 		var buy_btn := Button.new()
-		buy_btn.custom_minimum_size = Vector2(146, 44)
+		buy_btn.custom_minimum_size = Vector2(0, 44) if is_p_tab else Vector2(146, 44)
+		if is_p_tab:
+			buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if lv >= max_lv:
 			buy_btn.text = "MAX 완료"
 			buy_btn.disabled = true
@@ -2954,6 +3158,7 @@ func _show_shift_summary(summary: Dictionary) -> void:
 
 	_rebuild_synergy_cards(summary.get("synergy_choices", []), String(summary.get("selected_synergy", "")))
 	_shift_modal.visible = true
+	_sync_modal_ux_state(_btn_double_or_nothing if can_double else _btn_next_shift)
 
 
 func _rebuild_synergy_cards(choices: Array, selected_id: String) -> void:
