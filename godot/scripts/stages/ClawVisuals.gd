@@ -205,7 +205,7 @@ void fragment() {
 
 
 func build_gantry_and_console() -> void:
-	var rail_mat := _make_mat(Color("#cad2de"), 0.17, 0.92)
+	var rail_mat := _make_mat(Color("#c99d4c"), 0.24, 0.88)
 	var allow_cc_g := ProfileManager != null and ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
 	var chrome_shaft_mat := _make_mat(Color("#e6edf6"), 0.16, 0.76); chrome_shaft_mat.clearcoat_enabled = allow_cc_g; chrome_shaft_mat.clearcoat = 0.75 if allow_cc_g else 0.0
 	var gold_mat := _make_mat(Color("#aa823c"), 0.28, 0.84)
@@ -628,7 +628,7 @@ func _sync_interior_atmosphere(delta: float, carrying_prize: bool) -> void:
 
 
 func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hub: RigidBody3D, carrying_prize: bool, turn_time_left: float, turn_timer_active: bool, com_locked: bool = false, timing_progress: float = -1.0, timing_perfect: bool = false) -> void:
-	_gantry_bar.position = Vector3(0.0, 2.68 + 0.08, trolley_pos.z)
+	_gantry_bar.position = Vector3(0.0, 2.52, trolley_pos.z)
 	_trolley_box.position = trolley_pos + Vector3(0.0, 0.04, 0.0)
 	if _power_cord_mesh != null:
 		var cord_a := Vector3(-2.45 * 0.5 + 0.08, 2.68 + 0.07, -0.14)
@@ -809,16 +809,23 @@ func _apply_inclawmental_marquee(node: Node) -> void:
 		if mi.name == "BackwallStripes":
 			var g_tex: Texture2D = load("res://assets/textures/galaxy_backpanel.jpg") as Texture2D
 			if g_tex != null:
-				var g_mat := StandardMaterial3D.new()
-				g_mat.albedo_texture = g_tex
-				g_mat.albedo_color = Color(0.52, 0.48, 0.72, 1.0)
-				g_mat.roughness = 0.42
-				g_mat.metallic = 0.04
-				g_mat.emission_enabled = true
-				g_mat.emission_texture = g_tex
-				g_mat.emission = Color(0.68, 0.62, 0.92)
-				g_mat.emission_energy_multiplier = 0.24
-				mi.material_override = g_mat
+				if ResourceLoader.exists("res://scripts/shaders/galaxy_backpanel.gdshader"):
+					var gs := ShaderMaterial.new()
+					gs.shader = load("res://scripts/shaders/galaxy_backpanel.gdshader")
+					gs.set_shader_parameter("galaxy_tex", g_tex)
+					gs.set_shader_parameter("brightness", 0.56)
+					gs.set_shader_parameter("vignette_strength", 0.74)
+					mi.material_override = gs
+				else:
+					var g_mat := StandardMaterial3D.new()
+					g_mat.albedo_texture = g_tex
+					g_mat.albedo_color = Color(0.46, 0.42, 0.66, 1.0)
+					g_mat.roughness = 0.45
+					g_mat.emission_enabled = true
+					g_mat.emission_texture = g_tex
+					g_mat.emission = Color(0.58, 0.52, 0.85)
+					g_mat.emission_energy_multiplier = 0.20
+					mi.material_override = g_mat
 			# Slightly oversize visual backpanel so galaxy fills the 2D frame window edge-to-edge on all aspect ratios
 			mi.scale = Vector3(1.18, 1.18, 1.0)
 			mi.visible = true

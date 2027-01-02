@@ -65,8 +65,9 @@ func build_multimeshes() -> void:
 
 	var bot_mesh := _build_hollow_hemisphere_mesh(1.0, rad_seg, rings)
 	var bot_mat := StandardMaterial3D.new()
-	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.09; bot_mat.metallic = 0.06
+	bot_mat.vertex_color_use_as_albedo = true; bot_mat.roughness = 0.08; bot_mat.metallic = 0.18
 	bot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bot_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	var allow_cc := prof != null and prof.enable_clearcoat
 	bot_mat.clearcoat_enabled = allow_cc
 	bot_mat.clearcoat = 0.85 if allow_cc else 0.0
@@ -438,9 +439,9 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 			base_mi.mesh = base_mesh
 			base_mi.position = Vector3(0.0, -bsize.y * 0.5 + 0.018, 0.0)
 			var base_mat := StandardMaterial3D.new()
-			base_mat.albedo_color = Color(box_col.r * 0.48, box_col.g * 0.48, box_col.b * 0.48, 1.0)
-			base_mat.roughness = 0.34
-			base_mat.metallic = 0.22
+			base_mat.albedo_color = Color("#241b16")
+			base_mat.roughness = 0.32
+			base_mat.metallic = 0.68
 			base_mi.material_override = base_mat
 			base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			rb.add_child(base_mi)
@@ -451,21 +452,21 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 			box_mi.mesh = box_mesh
 			box_mi.position = Vector3(0.0, 0.014, 0.0)
 			var box_mat := StandardMaterial3D.new()
-			box_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.14)
-			box_mat.roughness = 0.05
-			box_mat.metallic = 0.08
+			box_mat.albedo_color = Color(0.55, 0.68, 0.92, 0.08)
+			box_mat.roughness = 0.06
+			box_mat.metallic = 0.12
 			box_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			box_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 			box_mi.material_override = box_mat
 			box_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			rb.add_child(box_mi)
 
-			# Hollow antique-brass top frame rails + 4 corner struts (replaces flat solid yellow lid)
+			# Slim antique-bronze relic vitrine frame (minimal occlusion so 3D relic shines)
 			var frame_mat := StandardMaterial3D.new()
-			frame_mat.albedo_color = Color("#c89d4c")
-			frame_mat.roughness = 0.26
-			frame_mat.metallic = 0.86
-			var bar_t: float = 0.018
+			frame_mat.albedo_color = Color("#967236")
+			frame_mat.roughness = 0.28
+			frame_mat.metallic = 0.88
+			var bar_t: float = 0.011
 			var top_y: float = bsize.y * 0.5 - bar_t * 0.5
 			for sz in [-1.0, 1.0]:
 				var rail_x := MeshInstance3D.new()
@@ -531,7 +532,7 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 	if pkey != "gold_bullion":
 		var lod_node := PrizeMeshFactory.build_prize_mesh(hid, "normal")
 		if lod_node != null:
-			var fig_scale: float = 0.28 if is_box else cap_r * 1.48
+			var fig_scale: float = 0.36 if is_box else cap_r * 1.68
 			lod_node.scale = Vector3.ONE * fig_scale
 			lod_node.position = Vector3(0.0, -0.02, 0.0) if is_box else Vector3(0.0, 0.0, 0.0)
 			rb.add_child(lod_node)
@@ -556,10 +557,10 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		rb.add_child(belt)
 
 	var variant_pastel := {
-		"capsule_ring": [Color(0.74, 0.44, 0.14, 0.72), Color(0.68, 0.16, 0.24, 0.72)],
-		"capsule_metal_hex": [Color(0.36, 0.20, 0.58, 0.72), Color(0.14, 0.36, 0.64, 0.72)],
-		"capsule_tumbler": [Color(0.12, 0.48, 0.36, 0.72), Color(0.14, 0.44, 0.52, 0.72)],
-		"bouncy_orb": [Color(0.08, 0.78, 0.88, 0.78), Color(0.86, 0.24, 0.68, 0.78)],
+		"capsule_ring": [Color(0.46, 0.32, 0.14, 0.34), Color(0.36, 0.18, 0.46, 0.34)],
+		"capsule_metal_hex": [Color(0.24, 0.16, 0.48, 0.36), Color(0.12, 0.26, 0.52, 0.36)],
+		"capsule_tumbler": [Color(0.10, 0.38, 0.30, 0.34), Color(0.12, 0.34, 0.46, 0.34)],
+		"bouncy_orb": [Color(0.10, 0.48, 0.68, 0.40), Color(0.48, 0.18, 0.58, 0.40)],
 	}
 	var cup_col: Color = (variant_pastel[pkey] as Array)[idx % 2] if variant_pastel.has(pkey) else cap_palette[idx % cap_palette.size()]
 	_capsules.append({
@@ -924,26 +925,29 @@ func _build_hollow_hemisphere_mesh(radius: float, radial_segments: int, rings: i
 	return st.commit()
 
 
-func _attach_rarity_beam(rb: RigidBody3D, col: Color, height: float, rad: float) -> void:
-	var beam := MeshInstance3D.new()
-	beam.name = "RarityBeam"
-	var cm := CylinderMesh.new()
-	cm.top_radius = rad * 0.45
-	cm.bottom_radius = rad
-	cm.height = height
-	cm.radial_segments = 10
-	beam.mesh = cm
-	beam.position = Vector3(0.0, height * 0.5 + 0.08, 0.0)
+func _attach_rarity_beam(rb: RigidBody3D, col: Color, _height: float, rad: float) -> void:
+	var halo_root := Node3D.new()
+	halo_root.name = "RarityBeam"
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.24)
-	beam.material_override = mat
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rb.add_child(beam)
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.48)
+	var ring_r: float = maxf(rad * 1.9, 0.20)
+	for rot in [Vector3(0.42, 0.25, 0.18), Vector3(-0.38, -0.35, -0.22)]:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = ring_r * 0.92
+		tm.outer_radius = ring_r
+		tm.rings = 20
+		tm.ring_segments = 6
+		ring.mesh = tm
+		ring.rotation = rot
+		ring.material_override = mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		halo_root.add_child(ring)
+	rb.add_child(halo_root)
 
 
 func clear_recovery_markers() -> void:
