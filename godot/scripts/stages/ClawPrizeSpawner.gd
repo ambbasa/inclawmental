@@ -424,29 +424,19 @@ func _spawn_single_prize(idx: int, pkey: String, pos: Vector3, mass_scale: float
 		else:
 			# Collector-grade clear acrylic showcase box with open-top brass frame so figurine shines through
 			var box_col: Color = cap_palette[idx % cap_palette.size()]
-			var base_mi := MeshInstance3D.new()
-			var base_mesh := BoxMesh.new()
-			base_mesh.size = Vector3(bsize.x * 0.97, 0.036, bsize.z * 0.97)
-			base_mi.mesh = base_mesh
-			base_mi.position = Vector3(0.0, -bsize.y * 0.5 + 0.018, 0.0)
-			var base_mat := StandardMaterial3D.new()
-			base_mat.albedo_color = Color("#241b16")
-			base_mat.roughness = 0.32
-			base_mat.metallic = 0.68
-			base_mi.material_override = base_mat
-			base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rb.add_child(base_mi)
-
-			# Carved antique-bronze plinth rim under the open 3D relic (zero wireframe cage!)
+			# Subtle slim antique-brass coin disc under box relic (no blocky dark slab)
 			var rim_mi := MeshInstance3D.new()
-			var rim_m := BoxMesh.new()
-			rim_m.size = Vector3(bsize.x * 0.92, 0.018, bsize.z * 0.92)
+			var rim_m := CylinderMesh.new()
+			rim_m.top_radius = bsize.x * 0.36
+			rim_m.bottom_radius = bsize.x * 0.40
+			rim_m.height = 0.016
+			rim_m.radial_segments = 16
 			rim_mi.mesh = rim_m
-			rim_mi.position = Vector3(0.0, -bsize.y * 0.5 + 0.042, 0.0)
+			rim_mi.position = Vector3(0.0, -bsize.y * 0.46, 0.0)
 			var rim_mat := StandardMaterial3D.new()
-			rim_mat.albedo_color = Color("#c89d4c")
-			rim_mat.roughness = 0.24
-			rim_mat.metallic = 0.90
+			rim_mat.albedo_color = Color("#b88e42")
+			rim_mat.roughness = 0.26
+			rim_mat.metallic = 0.88
 			rim_mi.material_override = rim_mat
 			rim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			rb.add_child(rim_mi)

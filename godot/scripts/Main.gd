@@ -463,13 +463,17 @@ func _update_frame_overlay(is_portrait: bool) -> void:
 	var pos_x: float
 	var pos_y: float
 	if is_portrait:
-		# Cover-scale the portrait frame anchored around the transparent window center
-		scale_f = maxf(vp.x / img_sz.x, vp.y / img_sz.y)
+		# Heroic portrait framing: fills cleanly from below Mana bar to behind console deck while keeping candlelit bookshelves visible on both sides
+		var hud_top: float = 96.0
+		var hud_bot: float = 114.0
+		var cab_h_px: float = 1420.0
+		var avail_h: float = maxf(200.0, vp.y - hud_top - hud_bot)
+		scale_f = minf((vp.x * 1.13) / img_sz.x, avail_h / cab_h_px)
 		scaled_sz = img_sz * scale_f
-		var desired_x: float = vp.x * 0.5 - win_cx * scale_f
-		var desired_y: float = vp.y * (win_cy / img_sz.y) - win_cy * scale_f
-		pos_x = clampf(desired_x, vp.x - scaled_sz.x, 0.0)
-		pos_y = clampf(desired_y, vp.y - scaled_sz.y, 0.0)
+		pos_x = (vp.x - scaled_sz.x) * 0.5
+		var cab_mid_y: float = ((258.0 + 1678.0) * 0.5 / img_sz.y) * scaled_sz.y
+		var target_mid_y: float = hud_top + avail_h * 0.5
+		pos_y = target_mid_y - cab_mid_y
 	else:
 		# PC (1280x720, 1920x1080): fit entire cabinet (alpha y=51..1080) cleanly below top HUD bar with zero pedestal cutoff
 		var art_top: float = 51.0

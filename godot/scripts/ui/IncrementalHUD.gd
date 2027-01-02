@@ -2379,8 +2379,8 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	# --- Wizard Overlays: Circular 43% 성공 Badge (offset clear of claw) + Grounded Baby Fire Dragon ---
 	if _success_badge_panel != null:
 		var b_sz: float = 82.0 if is_portrait else 86.0
-		var b_top: float = 258.0 if is_portrait else 226.0
-		var b_cx_off: float = 68.0 if is_portrait else 60.0
+		var b_top: float = 238.0 if is_portrait else 224.0
+		var b_cx_off: float = 66.0 if is_portrait else 60.0
 		_success_badge_panel.offset_left = b_cx_off - b_sz * 0.5
 		_success_badge_panel.offset_right = b_cx_off + b_sz * 0.5
 		_success_badge_panel.offset_top = b_top
