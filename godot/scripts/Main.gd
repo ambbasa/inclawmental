@@ -9,6 +9,11 @@ var vp_view: WorldView
 var _backdrop_rect: TextureRect
 var _bg_portrait_tex: Texture2D
 var _bg_landscape_tex: Texture2D
+var _frame_layer: CanvasLayer
+var _frame_rect: TextureRect
+var _frame_portrait_tex: Texture2D
+var _frame_pc_tex: Texture2D
+var _frame_layout: Dictionary = {}
 var world_env: WorldEnvironment
 var key_light: DirectionalLight3D
 var fill_light: DirectionalLight3D
@@ -92,23 +97,24 @@ func _update_responsive_camera() -> void:
 		var target_bg: Texture2D = _bg_portrait_tex if is_portrait else _bg_landscape_tex
 		if target_bg != null and _backdrop_rect.texture != target_bg:
 			_backdrop_rect.texture = target_bg
+	_update_frame_overlay(is_portrait)
 	if _side_view:
 		camera.keep_aspect = Camera3D.KEEP_WIDTH if is_portrait else Camera3D.KEEP_HEIGHT
 		_base_fov = 46.0 if is_portrait else 48.0
 		_base_cam_pos = Vector3(3.15, 1.32, 0.08) if is_portrait else Vector3(3.45, 1.24, 0.08)
 		_cam_target = Vector3(0.0, 0.90, 0.08) if is_portrait else Vector3(0.0, 0.82, 0.08)
 	elif is_portrait:
-		# Portrait Wizard Tower framing: full cabinet & top blue rune crest visible between slim HUD and bottom console
+		# Portrait 2D illustrated frame window (x266 y523 w583 h753 on 1080x1920)
 		camera.keep_aspect = Camera3D.KEEP_WIDTH
-		_base_fov = 45.0
-		_base_cam_pos = Vector3(0.0, 1.48, 5.85)
-		_cam_target = Vector3(0.0, 1.12, 0.0)
+		_base_fov = 44.0
+		_base_cam_pos = Vector3(0.0, 1.36, 4.22)
+		_cam_target = Vector3(0.0, 1.22, 0.0)
 	else:
-		# Landscape PC Wizard Tower framing: centered full cabinet + top crest over blurred library shelves
+		# PC 2D illustrated frame window (x773 y337 w389 h399 on 1920x1080)
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		_base_fov = 48.0
-		_base_cam_pos = Vector3(0.0, 1.38, 8.45)
-		_cam_target = Vector3(0.0, 1.18, 0.0)
+		_base_fov = 46.0
+		_base_cam_pos = Vector3(0.0, 1.46, 7.75)
+		_cam_target = Vector3(0.0, 1.38, 0.0)
 	camera.fov = _base_fov
 	camera.position = _base_cam_pos
 	camera.look_at(_cam_target, Vector3.UP)
@@ -268,6 +274,7 @@ func _build_viewport_and_world() -> void:
 	_backdrop_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_backdrop_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_backdrop_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop_rect.modulate = Color(0.76, 0.74, 0.78, 1.0)
 	_backdrop_rect.texture = _bg_landscape_tex
 	world_layer.add_child(_backdrop_rect)
 
@@ -364,7 +371,71 @@ func _build_stages() -> void:
 	add_child(auto_claw)
 
 
+func _load_frame_layout() -> void:
+	_frame_layout = {
+		"portrait": {"canvas": [1080.0, 1920.0], "window_rect": {"x": 266.0, "y": 523.0, "w": 583.0, "h": 753.0}},
+		"pc": {"canvas": [1920.0, 1080.0], "window_rect": {"x": 773.0, "y": 337.0, "w": 389.0, "h": 399.0}},
+	}
+	if FileAccess.file_exists("res://assets/ui/fantasy/frame_layout.json"):
+		var txt: String = FileAccess.get_file_as_string("res://assets/ui/fantasy/frame_layout.json")
+		var parsed = JSON.parse_string(txt)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_frame_layout = parsed
+
+
+func _build_frame_overlay() -> void:
+	_load_frame_layout()
+	_frame_portrait_tex = load("res://assets/ui/fantasy/frame_portrait.png") as Texture2D
+	_frame_pc_tex = load("res://assets/ui/fantasy/frame_pc.png") as Texture2D
+
+	_frame_layer = CanvasLayer.new()
+	_frame_layer.name = "CabinetFrameLayer"
+	_frame_layer.layer = 5
+	add_child(_frame_layer)
+
+	_frame_rect = TextureRect.new()
+	_frame_rect.name = "IllustratedCabinetFrame"
+	_frame_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_frame_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_frame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame_rect.texture = _frame_pc_tex
+	_frame_layer.add_child(_frame_rect)
+
+
+func _update_frame_overlay(is_portrait: bool) -> void:
+	if _frame_rect == null:
+		return
+	var target_tex: Texture2D = _frame_portrait_tex if is_portrait else _frame_pc_tex
+	if target_tex != null and _frame_rect.texture != target_tex:
+		_frame_rect.texture = target_tex
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return
+	var key: String = "portrait" if is_portrait else "pc"
+	var cfg: Dictionary = _frame_layout.get(key, {})
+	var canvas_arr: Array = cfg.get("canvas", [1080.0, 1920.0] if is_portrait else [1920.0, 1080.0])
+	var img_sz := Vector2(float(canvas_arr[0]), float(canvas_arr[1]))
+	var wr: Dictionary = cfg.get("window_rect", {})
+	var wx: float = float(wr.get("x", 266.0 if is_portrait else 773.0))
+	var wy: float = float(wr.get("y", 523.0 if is_portrait else 337.0))
+	var ww: float = float(wr.get("w", 583.0 if is_portrait else 389.0))
+	var wh: float = float(wr.get("h", 753.0 if is_portrait else 399.0))
+	var win_cx: float = wx + ww * 0.5
+	var win_cy: float = wy + wh * 0.5
+
+	# Cover-scale the illustrated frame anchored around the transparent window center
+	var scale_f: float = maxf(vp.x / img_sz.x, vp.y / img_sz.y)
+	var scaled_sz: Vector2 = img_sz * scale_f
+	var desired_x: float = vp.x * 0.5 - win_cx * scale_f
+	var desired_y: float = vp.y * (win_cy / img_sz.y) - win_cy * scale_f
+	var pos_x: float = clampf(desired_x, vp.x - scaled_sz.x, 0.0)
+	var pos_y: float = clampf(desired_y, vp.y - scaled_sz.y, 0.0)
+	_frame_rect.position = Vector2(pos_x, pos_y)
+	_frame_rect.size = scaled_sz
+
+
 func _build_ui() -> void:
+	_build_frame_overlay()
 	hud = IncrementalHUD.new()
 	hud.name = "IncrementalHUD"
 	hud.bind_stage(claw_stage)

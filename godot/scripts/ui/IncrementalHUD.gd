@@ -47,6 +47,19 @@ var _pc_left_plate: PanelContainer
 var _pc_right_plate: PanelContainer
 var _lbl_nudge_sub: Label
 var _lbl_shake_sub: Label
+var _icon_coin: Texture2D
+var _icon_energy: Texture2D
+var _icon_codex: Texture2D
+var _icon_upgrade: Texture2D
+var _icon_settings: Texture2D
+var _icon_tap: Texture2D
+var _icon_shake: Texture2D
+var _stat_coins_box: HBoxContainer
+var _stat_energy_box: HBoxContainer
+var _stat_trophies_box: HBoxContainer
+var _icon_coins_rect: TextureRect
+var _icon_energy_rect: TextureRect
+var _icon_trophies_rect: TextureRect
 var _top_p_stats: VBoxContainer
 var _top_p_line1: HBoxContainer
 var _top_p_line2: HBoxContainer
@@ -421,7 +434,53 @@ func _style_pill_arcade_btn(btn: Button, bg: Color, border: Color, font_col: Col
 	btn.add_theme_stylebox_override("focus", hover_sb)
 
 
+func _load_fantasy_icons() -> void:
+	_icon_coin = load("res://assets/ui/fantasy/icons/icon_coin.png") as Texture2D
+	_icon_energy = load("res://assets/ui/fantasy/icons/icon_energy.png") as Texture2D
+	_icon_codex = load("res://assets/ui/fantasy/icons/icon_codex.png") as Texture2D
+	_icon_upgrade = load("res://assets/ui/fantasy/icons/icon_upgrade.png") as Texture2D
+	_icon_settings = load("res://assets/ui/fantasy/icons/icon_settings.png") as Texture2D
+	_icon_tap = load("res://assets/ui/fantasy/icons/icon_tap.png") as Texture2D
+	_icon_shake = load("res://assets/ui/fantasy/icons/icon_shake.png") as Texture2D
+
+
+func _make_stat_icon_box(tex: Texture2D, lbl: Label) -> Array:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 5)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.custom_minimum_size = Vector2(24, 24)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(tr)
+	hb.add_child(lbl)
+	return [hb, tr]
+
+
+func _set_btn_png_icon(btn: Button, tex: Texture2D, max_w: int, pad: int = 8) -> void:
+	if btn == null:
+		return
+	btn.icon = tex
+	btn.expand_icon = true
+	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if btn.text == "" else HORIZONTAL_ALIGNMENT_LEFT
+	btn.add_theme_constant_override("icon_max_width", max_w)
+	btn.add_theme_constant_override("h_separation", 6)
+	if btn.text == "":
+		for state_name in ["normal", "hover", "pressed", "focus"]:
+			var sb := btn.get_theme_stylebox(state_name)
+			if sb is StyleBoxFlat:
+				var sbf := sb as StyleBoxFlat
+				sbf.content_margin_left = pad
+				sbf.content_margin_right = pad
+				sbf.content_margin_top = pad
+				sbf.content_margin_bottom = pad
+
+
 func _build_top_bar() -> void:
+	_load_fantasy_icons()
 	_top_bar = PanelContainer.new()
 	_top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	var sb := _make_brass_panel(Color(0.08, 0.06, 0.05, 0.92), Color("#c89d4c"), 0)
@@ -463,7 +522,9 @@ func _build_top_bar() -> void:
 	_lbl_coins = Label.new()
 	_lbl_coins.add_theme_font_size_override("font_size", 17)
 	_lbl_coins.add_theme_color_override("font_color", Color("#fde047"))
-	_top_row1.add_child(_lbl_coins)
+	var sc_coins: Array = _make_stat_icon_box(_icon_coin, _lbl_coins)
+	_stat_coins_box = sc_coins[0]; _icon_coins_rect = sc_coins[1]
+	_top_row1.add_child(_stat_coins_box)
 
 	_lbl_scrap = Label.new()
 	_lbl_scrap.add_theme_font_size_override("font_size", 15)
@@ -479,7 +540,9 @@ func _build_top_bar() -> void:
 	_lbl_energy = Label.new()
 	_lbl_energy.add_theme_font_size_override("font_size", 16)
 	_lbl_energy.add_theme_color_override("font_color", Color("#4ade80"))
-	_top_row1.add_child(_lbl_energy)
+	var sc_en: Array = _make_stat_icon_box(_icon_energy, _lbl_energy)
+	_stat_energy_box = sc_en[0]; _icon_energy_rect = sc_en[1]
+	_top_row1.add_child(_stat_energy_box)
 
 	_lbl_capacity = Label.new()
 	_lbl_capacity.add_theme_font_size_override("font_size", 14)
@@ -489,7 +552,9 @@ func _build_top_bar() -> void:
 	_lbl_trophies = Label.new()
 	_lbl_trophies.add_theme_font_size_override("font_size", 14)
 	_lbl_trophies.add_theme_color_override("font_color", Color("#d8b4fe"))
-	_top_row1.add_child(_lbl_trophies)
+	var sc_tr: Array = _make_stat_icon_box(_icon_codex, _lbl_trophies)
+	_stat_trophies_box = sc_tr[0]; _icon_trophies_rect = sc_tr[1]
+	_top_row1.add_child(_stat_trophies_box)
 
 	_top_row1_spacer = Control.new()
 	_top_row1_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1820,13 +1885,21 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	if _fever_lbl != null:
 		_fever_lbl.add_theme_font_size_override("font_size", 16)
 
+	var stat_icon_sz := Vector2(24, 24) if is_portrait else Vector2(28, 28)
+	if _icon_coins_rect != null:
+		_icon_coins_rect.custom_minimum_size = stat_icon_sz
+	if _icon_energy_rect != null:
+		_icon_energy_rect.custom_minimum_size = stat_icon_sz
+	if _icon_trophies_rect != null:
+		_icon_trophies_rect.custom_minimum_size = stat_icon_sz
+
 	if is_portrait:
 		# Portrait Row 1: 금화 / 에너지 / 도감 (left) + 3 icon-label buttons 도감·개조·설정 (right)
 		# Portrait Row 2: slim 마나 폭주 gauge
 		_top_row1.add_theme_constant_override("separation", 8)
-		_move_node_to_parent(_lbl_coins, _top_row1)
-		_move_node_to_parent(_lbl_energy, _top_row1)
-		_move_node_to_parent(_lbl_trophies, _top_row1)
+		_move_node_to_parent(_stat_coins_box, _top_row1)
+		_move_node_to_parent(_stat_energy_box, _top_row1)
+		_move_node_to_parent(_stat_trophies_box, _top_row1)
 		if _top_row1_spacer != null:
 			_top_row1_spacer.visible = true
 			_move_node_to_parent(_top_row1_spacer, _top_row1)
@@ -1838,25 +1911,31 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			_menu_codex_lbl.visible = true
 			_move_node_to_parent(_btn_codex, _menu_codex_col)
 			_menu_codex_col.move_child(_btn_codex, 0)
-			_btn_codex.text = "▣"
+			_btn_codex.text = ""
+			_btn_codex.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_btn_codex.custom_minimum_size = Vector2(44, 44)
-			_style_circle_arcade_btn(_btn_codex, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 20, 2)
+			_style_circle_arcade_btn(_btn_codex, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 16, 2)
+			_set_btn_png_icon(_btn_codex, _icon_codex, 28, 7)
 		if _menu_upg_col != null:
 			_menu_upg_col.visible = true
 			_menu_upg_lbl.visible = true
 			_move_node_to_parent(_btn_upg, _menu_upg_col)
 			_menu_upg_col.move_child(_btn_upg, 0)
-			_btn_upg.text = "★"
+			_btn_upg.text = ""
+			_btn_upg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_btn_upg.custom_minimum_size = Vector2(44, 44)
-			_style_circle_arcade_btn(_btn_upg, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 20, 2)
+			_style_circle_arcade_btn(_btn_upg, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 16, 2)
+			_set_btn_png_icon(_btn_upg, _icon_upgrade, 28, 7)
 		if _menu_cfg_col != null:
 			_menu_cfg_col.visible = true
 			_menu_cfg_lbl.visible = true
 			_move_node_to_parent(_btn_cfg, _menu_cfg_col)
 			_menu_cfg_col.move_child(_btn_cfg, 0)
-			_btn_cfg.text = "◈"
+			_btn_cfg.text = ""
+			_btn_cfg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_btn_cfg.custom_minimum_size = Vector2(44, 44)
-			_style_circle_arcade_btn(_btn_cfg, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 20, 2)
+			_style_circle_arcade_btn(_btn_cfg, Color("#1a130d"), Color("#d4a23c"), Color("#fcd34d"), 16, 2)
+			_set_btn_png_icon(_btn_cfg, _icon_settings, 28, 7)
 		if _btn_prestige != null:
 			_btn_prestige.visible = false
 		if _fever_row != null:
@@ -1864,11 +1943,11 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			_fever_bar.custom_minimum_size = Vector2(180, 10)
 			_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	else:
-		# PC 1280x720 Single Row: 금화 / 에너지 / 도감 | 개조 · 도감 · 확장 · 설정 | 마나 폭주 게이지
-		_top_row1.add_theme_constant_override("separation", 18)
-		_move_node_to_parent(_lbl_coins, _top_row1)
-		_move_node_to_parent(_lbl_energy, _top_row1)
-		_move_node_to_parent(_lbl_trophies, _top_row1)
+		# PC 1280x720 Single Row: 금화 / 에너지 / 도감 | 개조 · 도감 · 확장 · 설정 (dark plate + icon) | 마나 폭주 게이지
+		_top_row1.add_theme_constant_override("separation", 14)
+		_move_node_to_parent(_stat_coins_box, _top_row1)
+		_move_node_to_parent(_stat_energy_box, _top_row1)
+		_move_node_to_parent(_stat_trophies_box, _top_row1)
 		if _top_row1_spacer != null:
 			_top_row1_spacer.visible = true
 			_move_node_to_parent(_top_row1_spacer, _top_row1)
@@ -1876,46 +1955,52 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			_top_menu_box.visible = false
 		_move_node_to_parent(_btn_upg, _top_row1)
 		_btn_upg.visible = true
-		_btn_upg.custom_minimum_size = Vector2(88, 42)
-		_style_arcade_btn(_btn_upg, Color("#14100c"), Color("#d4a23c"), Color("#fcd34d"), 22)
+		_btn_upg.text = "개조"
+		_btn_upg.custom_minimum_size = Vector2(104, 42)
+		_style_arcade_btn(_btn_upg, Color("#14100c"), Color("#d4a23c"), Color("#fcd34d"), 20)
+		_set_btn_png_icon(_btn_upg, _icon_upgrade, 22)
 		_move_node_to_parent(_btn_codex, _top_row1)
 		_btn_codex.visible = true
 		_btn_codex.text = "도감"
-		_btn_codex.custom_minimum_size = Vector2(88, 42)
-		_style_arcade_btn(_btn_codex, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 22)
+		_btn_codex.custom_minimum_size = Vector2(104, 42)
+		_style_arcade_btn(_btn_codex, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 20)
+		_set_btn_png_icon(_btn_codex, _icon_codex, 22)
 		_move_node_to_parent(_btn_prestige, _top_row1)
 		_btn_prestige.visible = true
+		_btn_prestige.icon = null
 		_btn_prestige.custom_minimum_size = Vector2(88, 42)
-		_style_arcade_btn(_btn_prestige, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 22)
+		_style_arcade_btn(_btn_prestige, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 20)
 		_move_node_to_parent(_btn_cfg, _top_row1)
 		_btn_cfg.visible = true
 		_btn_cfg.text = "설정"
-		_btn_cfg.custom_minimum_size = Vector2(88, 42)
-		_style_arcade_btn(_btn_cfg, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 22)
+		_btn_cfg.custom_minimum_size = Vector2(104, 42)
+		_style_arcade_btn(_btn_cfg, Color("#14100c"), Color("#d4a23c"), Color("#fef3c7"), 20)
+		_set_btn_png_icon(_btn_cfg, _icon_settings, 22)
 		if _fever_row != null:
 			_move_node_to_parent(_fever_row, _top_row1)
-			_fever_bar.custom_minimum_size = Vector2(150, 10)
+			_fever_bar.custom_minimum_size = Vector2(140, 10)
 			_fever_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
 
-	# --- Wizard Overlays: Circular 43% 성공 Badge + Baby Fire Dragon Familiar ---
+	# --- Wizard Overlays: Circular 43% 성공 Badge + Baby Fire Dragon Familiar (layer 10, above 2D frame) ---
 	if _success_badge_panel != null:
-		var b_sz: float = 92.0 if is_portrait else 112.0
-		var b_top: float = 360.0 if is_portrait else 250.0
-		_success_badge_panel.offset_left = -b_sz * 0.5
-		_success_badge_panel.offset_right = b_sz * 0.5
+		var b_sz: float = 88.0 if is_portrait else 98.0
+		var b_top: float = 316.0 if is_portrait else 252.0
+		var b_cx_off: float = 0.0 if is_portrait else 5.0
+		_success_badge_panel.offset_left = b_cx_off - b_sz * 0.5
+		_success_badge_panel.offset_right = b_cx_off + b_sz * 0.5
 		_success_badge_panel.offset_top = b_top
 		_success_badge_panel.offset_bottom = b_top + b_sz
 	if _familiar_rect != null:
 		if is_portrait:
 			_familiar_rect.offset_left = 4.0
 			_familiar_rect.offset_right = 104.0
-			_familiar_rect.offset_top = -232.0
+			_familiar_rect.offset_top = -236.0
 			_familiar_rect.offset_bottom = -132.0
 		else:
-			_familiar_rect.offset_left = 250.0
-			_familiar_rect.offset_right = 378.0
-			_familiar_rect.offset_top = -352.0
-			_familiar_rect.offset_bottom = -224.0
+			_familiar_rect.offset_left = 246.0
+			_familiar_rect.offset_right = 374.0
+			_familiar_rect.offset_top = -346.0
+			_familiar_rect.offset_bottom = -218.0
 
 	if _btn_upg_close != null:
 		_btn_upg_close.text = "닫기" if compact_ctrl else "닫기 [ESC]"
@@ -2033,16 +2118,18 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			if _btn_nudge != null:
 				_btn_nudge.position = Vector2(138, 16)
 				_btn_nudge.size = Vector2(64, 64)
-				_btn_nudge.text = "»"
-				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 28, 3)
+				_btn_nudge.text = ""
+				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
+				_set_btn_png_icon(_btn_nudge, _icon_tap, 38, 11)
 			if _lbl_nudge_sub != null:
 				_lbl_nudge_sub.position = Vector2(130, 86)
 				_lbl_nudge_sub.size = Vector2(80, 24)
 			if _btn_shake != null:
 				_btn_shake.position = Vector2(216, 16)
 				_btn_shake.size = Vector2(64, 64)
-				_btn_shake.text = "★"
-				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 22, 3)
+				_btn_shake.text = ""
+				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
+				_set_btn_png_icon(_btn_shake, _icon_shake, 38, 11)
 			if _lbl_shake_sub != null:
 				_lbl_shake_sub.position = Vector2(208, 86)
 				_lbl_shake_sub.size = Vector2(80, 24)
@@ -2064,16 +2151,18 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			if _btn_nudge != null:
 				_btn_nudge.position = Vector2(166, 26)
 				_btn_nudge.size = Vector2(76, 76)
-				_btn_nudge.text = "»"
-				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 28, 3)
+				_btn_nudge.text = ""
+				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
+				_set_btn_png_icon(_btn_nudge, _icon_tap, 44, 13)
 			if _lbl_nudge_sub != null:
 				_lbl_nudge_sub.position = Vector2(160, 112)
 				_lbl_nudge_sub.size = Vector2(88, 26)
 			if _btn_shake != null:
 				_btn_shake.position = Vector2(266, 26)
 				_btn_shake.size = Vector2(76, 76)
-				_btn_shake.text = "★"
-				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 22, 3)
+				_btn_shake.text = ""
+				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
+				_set_btn_png_icon(_btn_shake, _icon_shake, 44, 13)
 			if _lbl_shake_sub != null:
 				_lbl_shake_sub.position = Vector2(260, 112)
 				_lbl_shake_sub.size = Vector2(88, 26)
@@ -2982,17 +3071,17 @@ func _refresh_hud() -> void:
 	if _lbl_coins == null:
 		return
 	var is_p_hud: bool = _is_portrait_ui()
-	_lbl_coins.text = "◆ %d" % int(IncrementalState.coins)
+	_lbl_coins.text = "%d" % int(IncrementalState.coins)
 	_lbl_scrap.text = "룬 조각 %d" % IncrementalState.scrap
 	_lbl_tokens.text = "토큰 %d" % IncrementalState.golden_tokens
 	if IncrementalState.double_or_nothing_active:
-		_lbl_energy.text = "★ 1회"
+		_lbl_energy.text = "1회"
 		_lbl_energy.add_theme_color_override("font_color", Color("#fcd34d"))
 	else:
-		_lbl_energy.text = "◈ %d/%d" % [IncrementalState.energy_left, IncrementalState.get_max_energy()]
+		_lbl_energy.text = "%d/%d" % [IncrementalState.energy_left, IncrementalState.get_max_energy()]
 		_lbl_energy.add_theme_color_override("font_color", Color("#7dd3fc"))
 	_lbl_capacity.text = "인양 %.2fkg" % IncrementalState.get_lift_capacity_kg()
-	_lbl_trophies.text = "▣ %d/%d" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
+	_lbl_trophies.text = "%d/%d" % [IncrementalState.trophy_collection.size(), PrizeCatalog.PRIZES.size()]
 	if _success_pct_lbl != null:
 		_success_pct_lbl.text = "%d%%" % IncrementalState.get_double_or_nothing_est_success_pct()
 	if _lbl_synergy != null:
@@ -3021,12 +3110,15 @@ func _refresh_hud() -> void:
 		if _btn_prestige != null:
 			var pend: int = IncrementalState.get_pending_prestige_tokens()
 			_btn_prestige.text = ("확장 +%d" % pend) if pend > 0 else "확장"
-			_style_arcade_btn(_btn_prestige, Color("#14100c"), Color("#fcd34d") if pend > 0 else Color("#d4a23c"), Color("#fcd34d") if pend > 0 else Color("#fef3c7"), 22)
+			_style_arcade_btn(_btn_prestige, Color("#14100c"), Color("#fcd34d") if pend > 0 else Color("#d4a23c"), Color("#fcd34d") if pend > 0 else Color("#fef3c7"), 20)
 		if _btn_upg != null:
 			var aff: int = IncrementalState.get_affordable_upgrade_count()
 			_btn_upg.text = ("개조(%d)" % aff) if aff > 0 else "개조"
-			_style_arcade_btn(_btn_upg, Color("#24180d") if aff > 0 else Color("#14100c"), Color("#fcd34d") if aff > 0 else Color("#d4a23c"), Color("#fcd34d"), 22)
+			_btn_upg.custom_minimum_size = Vector2(138, 42) if aff > 0 else Vector2(104, 42)
+			_style_arcade_btn(_btn_upg, Color("#24180d") if aff > 0 else Color("#14100c"), Color("#fcd34d") if aff > 0 else Color("#d4a23c"), Color("#fcd34d"), 20)
+			_set_btn_png_icon(_btn_upg, _icon_upgrade, 22)
 	else:
 		if _menu_upg_lbl != null:
 			var aff_p: int = IncrementalState.get_affordable_upgrade_count()
-			_menu_upg_lbl.text = ("개조(%d)" % aff_p) if aff_p > 0 else "개조"
+			_menu_upg_lbl.text = "개조"
+			_menu_upg_lbl.add_theme_color_override("font_color", Color("#fef08a") if aff_p > 0 else Color("#fcd34d"))

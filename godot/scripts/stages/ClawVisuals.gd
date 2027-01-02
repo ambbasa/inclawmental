@@ -198,6 +198,7 @@ void fragment() {
 	_glass_pane.name = "ShowcaseGlass3Sides"
 	_glass_pane.mesh = _build_showcase_glass_3sides_mesh()
 	_glass_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glass_pane.visible = false
 	_stage.add_child(_glass_pane)
 
 
@@ -395,6 +396,7 @@ void fragment() {
 	# Interactive front arcade joystick (mirror-chrome shaft + glossy crimson ball top)
 	_console_stick = Node3D.new()
 	_console_stick.position = Vector3(-0.425, -0.172, 1.582)
+	_console_stick.visible = false
 	_stage.add_child(_console_stick)
 	var shaft := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
@@ -430,6 +432,7 @@ void fragment() {
 	_console_btn.position = Vector3(0.425, -0.148, 1.584)
 	_console_btn.rotation.x = deg_to_rad(27.5)
 	_console_btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_console_btn.visible = false
 	_stage.add_child(_console_btn)
 
 	# True razor-sharp procedural 7-segment red arcade LED inside 3D brass LED window frame!
@@ -446,11 +449,13 @@ void fragment() {
 	_console_led_mesh.position = Vector3(0.0, -0.151, 1.592)
 	_console_led_mesh.rotation_degrees = Vector3(-62.53, 0.0, 0.0)
 	_console_led_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_console_led_mesh.visible = false
 	_stage.add_child(_console_led_mesh)
 
 	# Hinged PUSH prize flap pivot (reparents real embossed PushPrizeFlap from cabinet GLB — zero hazy overlay!)
 	_push_flap_pivot = Node3D.new()
 	_push_flap_pivot.position = Vector3(-0.74, -0.925, 1.340)
+	_push_flap_pivot.visible = false
 	_stage.add_child(_push_flap_pivot)
 	var real_push := _stage.find_child("PushPrizeFlap", true, false) as Node3D
 	if real_push != null:
@@ -792,34 +797,30 @@ func _mount_stage_glb(path: String, pos: Vector3, scl: Vector3) -> void:
 	inst.scale = scl
 	_strip_glb_shadows(inst)
 	_apply_inclawmental_marquee(inst)
-	_apply_wizard_cabinet_skin(inst)
-	_attach_wizard_rune_ornaments(inst)
 	_stage.add_child(inst)
 
 
 func _apply_inclawmental_marquee(node: Node) -> void:
-	if node is MeshInstance3D and node.name == "MarqueeFrontFace":
-		var tex: Texture2D = load("res://assets/stage_modular/claw_cabinet_blueprint_10.jpg") as Texture2D
-		if tex != null:
-			var mat := StandardMaterial3D.new()
-			mat.albedo_texture = tex
-			mat.roughness = 0.22
-			mat.metallic = 0.06
-			mat.emission_enabled = true
-			mat.emission_texture = tex
-			mat.emission_energy_multiplier = 0.55
-			(node as MeshInstance3D).material_override = mat
-	elif node is MeshInstance3D and node.name == "BackwallStripes":
-		var g_tex: Texture2D = load("res://assets/textures/galaxy_backpanel.jpg") as Texture2D
-		if g_tex != null:
-			var g_mat := StandardMaterial3D.new()
-			g_mat.albedo_texture = g_tex
-			g_mat.roughness = 0.36
-			g_mat.metallic = 0.05
-			g_mat.emission_enabled = true
-			g_mat.emission_texture = g_tex
-			g_mat.emission_energy_multiplier = 0.40
-			(node as MeshInstance3D).material_override = g_mat
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.name == "BackwallStripes":
+			var g_tex: Texture2D = load("res://assets/textures/galaxy_backpanel.jpg") as Texture2D
+			if g_tex != null:
+				var g_mat := StandardMaterial3D.new()
+				g_mat.albedo_texture = g_tex
+				g_mat.roughness = 0.36
+				g_mat.metallic = 0.05
+				g_mat.emission_enabled = true
+				g_mat.emission_texture = g_tex
+				g_mat.emission_energy_multiplier = 0.40
+				mi.material_override = g_mat
+			mi.visible = true
+		elif mi.name == "CeilingWalnutCoffered" or mi.name == "CabinetWarmGlow":
+			# Keep interior ceiling & twin recessed lamps visible inside the 2D frame window
+			mi.visible = true
+		else:
+			# Hide exterior cabinet pillars, marquee, console faceplate, and lower body (replaced by 2D illustrated frame)
+			mi.visible = false
 	for c in node.get_children():
 		_apply_inclawmental_marquee(c)
 
