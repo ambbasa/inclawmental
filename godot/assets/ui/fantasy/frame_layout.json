@@ -1,0 +1,70 @@
+{
+  "note": "Frames are full-canvas overlays. Place at anchor (0,0) with scale 1.0 in the matching viewport. window_rect is the transparent playfield opening where alpha falls below 128; clear_rect is the fully clear interior inside the soft inner shadow (alpha < 8).",
+  "portrait": {
+    "file": "res://assets/ui/fantasy/frame_portrait.png",
+    "canvas": [
+      1080,
+      1920
+    ],
+    "anchor": [
+      0,
+      0
+    ],
+    "scale": 1.0,
+    "window_rect": {
+      "x": 266,
+      "y": 523,
+      "w": 583,
+      "h": 753
+    },
+    "clear_rect": {
+      "x": 286,
+      "y": 543,
+      "w": 543,
+      "h": 713
+    },
+    "sign": "painted into frame top, reads inCLAWmental"
+  },
+  "pc": {
+    "file": "res://assets/ui/fantasy/frame_pc.png",
+    "canvas": [
+      1920,
+      1080
+    ],
+    "anchor": [
+      0,
+      0
+    ],
+    "scale": 1.0,
+    "window_rect": {
+      "x": 773,
+      "y": 337,
+      "w": 389,
+      "h": 399
+    },
+    "clear_rect": {
+      "x": 793,
+      "y": 357,
+      "w": 349,
+      "h": 359
+    },
+    "sign": "painted into frame top, reads inCLAWmental"
+  },
+  "icons": {
+    "dir": "res://assets/ui/fantasy/icons/",
+    "size": [
+      128,
+      128
+    ],
+    "files": [
+      "icon_coin.png",
+      "icon_energy.png",
+      "icon_codex.png",
+      "icon_upgrade.png",
+      "icon_settings.png",
+      "icon_tap.png",
+      "icon_shake.png"
+    ]
+  },
+  "wiring_note": "Thin orange 3D cabinet rails remain visible just inside the window edges because the window matches the glass opening. Hiding the old cabinet mesh is a later code step; do not shrink the window or side prizes get clipped."
+}
