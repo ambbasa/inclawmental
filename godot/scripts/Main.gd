@@ -10,6 +10,7 @@ var _backdrop_rect: TextureRect
 var _bg_portrait_tex: Texture2D
 var _bg_landscape_tex: Texture2D
 var _window_clip: Control
+var _glass_glare_rect: TextureRect
 var _frame_layer: CanvasLayer
 var _frame_rect: TextureRect
 var _frame_portrait_tex: Texture2D
@@ -319,6 +320,15 @@ func _build_viewport_and_world() -> void:
 	vp_view.world = sub_vp
 	_window_clip.add_child(vp_view)
 
+	_glass_glare_rect = TextureRect.new()
+	_glass_glare_rect.name = "CabinetGlassGlare"
+	_glass_glare_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glass_glare_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_glass_glare_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_glass_glare_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glass_glare_rect.texture = load("res://assets/ui/fantasy/panels/cabinet_glass_glare.png") as Texture2D
+	_window_clip.add_child(_glass_glare_rect)
+
 	# Exact Clawmancer Warm D1 Guild Environment (ProceduralSky IBL + ACES + Color Grading)
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
@@ -333,18 +343,19 @@ func _build_viewport_and_world() -> void:
 	env.sky = Sky.new()
 	env.sky.sky_material = sky_mat
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.24
+	env.ambient_light_energy = 0.20
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.86
+	env.tonemap_exposure = 0.78
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.95
-	env.adjustment_contrast = 1.18
-	env.adjustment_saturation = 1.12
-	env.glow_intensity = 0.52
-	env.glow_strength = 0.92
-	env.glow_bloom = 0.10
-	env.glow_hdr_threshold = 1.08
+	env.adjustment_brightness = 0.94
+	env.adjustment_contrast = 1.16
+	env.adjustment_saturation = 1.08
+	env.glow_enabled = true
+	env.glow_intensity = 0.44
+	env.glow_strength = 0.88
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.15
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	world_env.environment = env
 	sub_vp.add_child(world_env)
@@ -353,16 +364,16 @@ func _build_viewport_and_world() -> void:
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeyLight"
 	key_light.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	key_light.light_color = Color("#ffd896")
-	key_light.light_energy = 0.94
+	key_light.light_color = Color("#ffd494")
+	key_light.light_energy = 0.78
 	key_light.shadow_bias = 0.04
 	sub_vp.add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(-24.0, 148.0, 0.0)
-	fill_light.light_color = Color("#5a96e8")
-	fill_light.light_energy = 0.52
+	fill_light.light_color = Color("#6ba4f5")
+	fill_light.light_energy = 0.56
 	fill_light.shadow_enabled = false
 	sub_vp.add_child(fill_light)
 

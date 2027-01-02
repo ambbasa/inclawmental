@@ -58,11 +58,12 @@ func _init(stage: StageBase) -> void:
 
 func build_cabinet() -> void:
 	# Warm travertine-cream Italian marble plinth (balanced albedo/roughness to prevent white blowout)
-	var floor_mat := _make_mat(Color("#c9ba9e"), 0.44, 0.04)
-	floor_mat.albedo_texture = _build_inlaid_marble_floor_tex()
+	var floor_mat := _make_mat(Color("#d8d0c4"), 0.28, 0.04)
+	var marble_tex: Texture2D = load("res://assets/textures/floor_marble_veined.jpg") as Texture2D
+	floor_mat.albedo_texture = marble_tex if marble_tex != null else _build_inlaid_marble_floor_tex()
 	floor_mat.uv1_triplanar = true
 	floor_mat.uv1_world_triplanar = true
-	floor_mat.uv1_scale = Vector3(0.46, 0.74, 0.46)
+	floor_mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
 	var allow_cc := ProfileManager != null and ProfileManager.profile != null and ProfileManager.profile.enable_clearcoat
 	floor_mat.clearcoat_enabled = allow_cc
 	floor_mat.clearcoat = 0.18 if allow_cc else 0.0
@@ -150,6 +151,7 @@ func build_cabinet() -> void:
 		dsm.shader = load("res://scripts/shaders/downlight_cone.gdshader")
 		cones_mi.material_override = dsm
 	cones_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cones_mi.visible = false
 	_stage.add_child(cones_mi)
 
 	# 1-draw subtle drifting golden dust motes illuminated inside the twin volumetric downlight cones
@@ -286,8 +288,8 @@ func build_gantry_and_console() -> void:
 
 	_interior_light = OmniLight3D.new()
 	_interior_light.position = Vector3(0.0, 2.55, 0.12)
-	_interior_light.light_color = Color("#fff0d4")
-	_interior_light.light_energy = 1.75
+	_interior_light.light_color = Color("#ffebd0")
+	_interior_light.light_energy = 1.05
 	_interior_light.omni_range = 5.6
 	_interior_light.shadow_enabled = false
 	_stage.add_child(_interior_light)
@@ -714,9 +716,9 @@ func sync_gantry_and_aim(delta: float, state: int, trolley_pos: Vector3, claw_hu
 						_com_lock_mat.emission = Color("#34d399")
 						_com_lock_mat.emission_energy_multiplier = 1.7
 					else:
-						_com_lock_mat.albedo_color = Color(0.96, 0.65, 0.14, 0.42)
-						_com_lock_mat.emission = Color("#f59e0b")
-						_com_lock_mat.emission_energy_multiplier = 1.1
+						_com_lock_mat.albedo_color = Color(0.98, 0.84, 0.42, 0.62)
+						_com_lock_mat.emission = Color("#fcd34d")
+						_com_lock_mat.emission_energy_multiplier = 1.45
 
 	if _clamp_ring_t > 0.0:
 		_clamp_ring_t = maxf(0.0, _clamp_ring_t - delta)
@@ -809,11 +811,13 @@ func _apply_inclawmental_marquee(node: Node) -> void:
 			if g_tex != null:
 				var g_mat := StandardMaterial3D.new()
 				g_mat.albedo_texture = g_tex
-				g_mat.roughness = 0.36
-				g_mat.metallic = 0.05
+				g_mat.albedo_color = Color(0.52, 0.48, 0.72, 1.0)
+				g_mat.roughness = 0.42
+				g_mat.metallic = 0.04
 				g_mat.emission_enabled = true
 				g_mat.emission_texture = g_tex
-				g_mat.emission_energy_multiplier = 0.40
+				g_mat.emission = Color(0.68, 0.62, 0.92)
+				g_mat.emission_energy_multiplier = 0.24
 				mi.material_override = g_mat
 			# Slightly oversize visual backpanel so galaxy fills the 2D frame window edge-to-edge on all aspect ratios
 			mi.scale = Vector3(1.18, 1.18, 1.0)

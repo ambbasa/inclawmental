@@ -64,6 +64,20 @@ var _cat_icons: Dictionary = {}
 var _tex_modal_frame: Texture2D
 var _tex_console_deck: Texture2D
 var _tex_success_ring: Texture2D
+var _tex_drop_housing: Texture2D
+var _tex_drop_ruby: Texture2D
+var _tex_drop_sapphire: Texture2D
+var _tex_drop_gold: Texture2D
+var _tex_gold_medal: Texture2D
+var _tex_resource_ribbon: Texture2D
+var _tex_mana_frame: Texture2D
+var _resource_ribbon_panel: PanelContainer
+var _resource_ribbon_hbox: HBoxContainer
+var _mana_frame_panel: PanelContainer
+var _drop_housing_rect: TextureRect
+var _familiar_bob_t: float = 0.0
+var _familiar_base_top: float = -232.0
+var _familiar_base_bottom: float = -114.0
 var _modal_dimmer: ColorRect
 var _btn_ti_close: Button
 var _stat_coins_box: HBoxContainer
@@ -263,6 +277,11 @@ func _process(delta: float) -> void:
 			_evo_banner_panel.visible = false
 
 	_step_milestone_toast(real_dt)
+	if _familiar_rect != null and _familiar_rect.visible:
+		_familiar_bob_t += real_dt
+		var dy: float = sin(_familiar_bob_t * 2.2) * 2.4
+		_familiar_rect.offset_top = _familiar_base_top + dy
+		_familiar_rect.offset_bottom = _familiar_base_bottom + dy
 	_update_drop_button_state()
 	_update_brake_timing_gauge()
 	_update_onboarding_hint()
@@ -480,6 +499,42 @@ func _load_fantasy_icons() -> void:
 	_tex_modal_frame = load("res://assets/ui/fantasy/panels/panel_modal_frame.png") as Texture2D
 	_tex_console_deck = load("res://assets/ui/fantasy/panels/console_deck_bar.png") as Texture2D
 	_tex_success_ring = load("res://assets/ui/fantasy/panels/badge_success_ring.png") as Texture2D
+	_tex_drop_housing = load("res://assets/ui/fantasy/panels/btn_drop_housing.png") as Texture2D
+	_tex_drop_ruby = load("res://assets/ui/fantasy/panels/btn_drop_ruby.png") as Texture2D
+	_tex_drop_sapphire = load("res://assets/ui/fantasy/panels/btn_drop_sapphire.png") as Texture2D
+	_tex_drop_gold = load("res://assets/ui/fantasy/panels/btn_drop_gold.png") as Texture2D
+	_tex_gold_medal = load("res://assets/ui/fantasy/panels/btn_gold_medal.png") as Texture2D
+	_tex_resource_ribbon = load("res://assets/ui/fantasy/panels/hud_resource_ribbon.png") as Texture2D
+	_tex_mana_frame = load("res://assets/ui/fantasy/panels/hud_mana_frame.png") as Texture2D
+
+
+func _style_textured_circle_btn(btn: Button, tex: Texture2D, font_col: Color, font_sz: int, pad: int = 0, tint: Color = Color(1, 1, 1, 1)) -> void:
+	if btn == null:
+		return
+	if tex == null:
+		_style_circle_arcade_btn(btn, Color("#8a6424"), Color("#fcd34d"), font_col, font_sz, 3)
+		return
+	var make_sb := func(mod: Color, shift_y: float = 0.0) -> StyleBoxTexture:
+		var sb := StyleBoxTexture.new()
+		sb.texture = tex
+		sb.modulate_color = mod
+		sb.content_margin_left = pad
+		sb.content_margin_right = pad
+		sb.content_margin_top = pad + shift_y
+		sb.content_margin_bottom = maxf(0.0, pad - shift_y)
+		return sb
+	btn.add_theme_stylebox_override("normal", make_sb.call(tint, 0.0))
+	btn.add_theme_stylebox_override("hover", make_sb.call(tint.lightened(0.10), 0.0))
+	btn.add_theme_stylebox_override("pressed", make_sb.call(tint.darkened(0.16), 2.0))
+	btn.add_theme_stylebox_override("focus", make_sb.call(tint.lightened(0.08), 0.0))
+	btn.add_theme_stylebox_override("disabled", make_sb.call(Color(tint.r * 0.55, tint.g * 0.55, tint.b * 0.55, 0.72), 0.0))
+	btn.add_theme_color_override("font_color", font_col)
+	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	btn.add_theme_color_override("font_pressed_color", Color("#fef3c7"))
+	btn.add_theme_color_override("font_focus_color", font_col)
+	btn.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.01, 0.94))
+	btn.add_theme_constant_override("outline_size", 4)
+	btn.add_theme_font_size_override("font_size", font_sz)
 
 
 func _make_fantasy_modal_panel(pad_x: float = 48.0, pad_y: float = 44.0) -> StyleBox:
@@ -595,6 +650,12 @@ func _set_btn_png_icon(btn: Button, tex: Texture2D, max_w: int, pad: int = 8) ->
 				sbf.content_margin_right = pad
 				sbf.content_margin_top = pad
 				sbf.content_margin_bottom = pad
+			elif sb is StyleBoxTexture:
+				var sbt := sb as StyleBoxTexture
+				sbt.content_margin_left = pad
+				sbt.content_margin_right = pad
+				sbt.content_margin_top = pad
+				sbt.content_margin_bottom = pad
 
 
 func _build_top_bar() -> void:
@@ -637,12 +698,38 @@ func _build_top_bar() -> void:
 	_title_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
 	_top_row1.add_child(_title_lbl)
 
+	_resource_ribbon_panel = PanelContainer.new()
+	_resource_ribbon_panel.name = "ResourceRibbonPanel"
+	_resource_ribbon_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _tex_resource_ribbon != null:
+		var r_sb := StyleBoxTexture.new()
+		r_sb.texture = _tex_resource_ribbon
+		r_sb.texture_margin_left = 48.0
+		r_sb.texture_margin_right = 48.0
+		r_sb.texture_margin_top = 16.0
+		r_sb.texture_margin_bottom = 16.0
+		r_sb.content_margin_left = 30.0
+		r_sb.content_margin_right = 30.0
+		r_sb.content_margin_top = 8.0
+		r_sb.content_margin_bottom = 8.0
+		_resource_ribbon_panel.add_theme_stylebox_override("panel", r_sb)
+	else:
+		_resource_ribbon_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.08, 0.06, 0.05, 0.92), Color("#d4a23c"), 10))
+	_top_row1.add_child(_resource_ribbon_panel)
+
+	_resource_ribbon_hbox = HBoxContainer.new()
+	_resource_ribbon_hbox.add_theme_constant_override("separation", 10)
+	_resource_ribbon_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_resource_ribbon_panel.add_child(_resource_ribbon_hbox)
+
 	_lbl_coins = Label.new()
 	_lbl_coins.add_theme_font_size_override("font_size", 17)
 	_lbl_coins.add_theme_color_override("font_color", Color("#fde047"))
+	_lbl_coins.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.92))
+	_lbl_coins.add_theme_constant_override("outline_size", 3)
 	var sc_coins: Array = _make_stat_icon_box(_icon_coin, _lbl_coins)
 	_stat_coins_box = sc_coins[0]; _icon_coins_rect = sc_coins[1]
-	_top_row1.add_child(_stat_coins_box)
+	_resource_ribbon_hbox.add_child(_stat_coins_box)
 
 	_lbl_scrap = Label.new()
 	_lbl_scrap.add_theme_font_size_override("font_size", 15)
@@ -788,8 +875,10 @@ func _build_top_bar() -> void:
 		var lb := Label.new()
 		lb.text = lbl_text
 		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lb.add_theme_font_size_override("font_size", 16)
+		lb.add_theme_font_size_override("font_size", 15)
 		lb.add_theme_color_override("font_color", Color("#fcd34d"))
+		lb.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.95))
+		lb.add_theme_constant_override("outline_size", 3)
 		col.add_child(lb)
 		return [col, lb]
 
@@ -806,34 +895,63 @@ func _build_top_bar() -> void:
 	_top_menu_box.add_child(_menu_cfg_col)
 
 	_fever_row = HBoxContainer.new()
-	_fever_row.add_theme_constant_override("separation", 8)
+	_fever_row.add_theme_constant_override("separation", 0)
 	_fever_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_top_outer.add_child(_fever_row)
 
+	_mana_frame_panel = PanelContainer.new()
+	_mana_frame_panel.name = "ManaSurgeFrame"
+	_mana_frame_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_mana_frame_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _tex_mana_frame != null:
+		var mf_sb := StyleBoxTexture.new()
+		mf_sb.texture = _tex_mana_frame
+		mf_sb.texture_margin_left = 44.0
+		mf_sb.texture_margin_right = 44.0
+		mf_sb.texture_margin_top = 10.0
+		mf_sb.texture_margin_bottom = 10.0
+		mf_sb.content_margin_left = 28.0
+		mf_sb.content_margin_right = 28.0
+		mf_sb.content_margin_top = 6.0
+		mf_sb.content_margin_bottom = 6.0
+		_mana_frame_panel.add_theme_stylebox_override("panel", mf_sb)
+	else:
+		_mana_frame_panel.add_theme_stylebox_override("panel", _make_brass_panel(Color(0.06, 0.05, 0.04, 0.92), Color("#c89d4c"), 8))
+	_fever_row.add_child(_mana_frame_panel)
+
+	var mana_stack := Control.new()
+	mana_stack.custom_minimum_size = Vector2(220, 20)
+	mana_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mana_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_mana_frame_panel.add_child(mana_stack)
+
 	_fever_bar = ProgressBar.new()
+	_fever_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fever_bar.min_value = 0.0
 	_fever_bar.max_value = 100.0
 	_fever_bar.show_percentage = false
-	_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fever_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_fever_bar.custom_minimum_size = Vector2(110, 10)
 	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color(0.09, 0.07, 0.055, 0.95)
-	bg_sb.border_color = Color("#8a6829")
-	bg_sb.set_border_width_all(1)
-	bg_sb.set_corner_radius_all(5)
+	bg_sb.bg_color = Color(0.05, 0.07, 0.12, 0.92)
+	bg_sb.set_corner_radius_all(4)
 	_fever_fill_sb = StyleBoxFlat.new()
 	_fever_fill_sb.bg_color = Color("#38bdf8")
-	_fever_fill_sb.set_corner_radius_all(5)
+	_fever_fill_sb.border_color = Color("#bae6fd")
+	_fever_fill_sb.border_width_top = 1
+	_fever_fill_sb.set_corner_radius_all(4)
 	_fever_bar.add_theme_stylebox_override("background", bg_sb)
 	_fever_bar.add_theme_stylebox_override("fill", _fever_fill_sb)
-	_fever_row.add_child(_fever_bar)
+	mana_stack.add_child(_fever_bar)
 
 	_fever_lbl = Label.new()
+	_fever_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fever_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fever_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fever_lbl.text = "마나 폭주 0%"
-	_fever_lbl.add_theme_font_size_override("font_size", 16)
-	_fever_lbl.add_theme_color_override("font_color", Color("#7dd3fc"))
-	_fever_row.add_child(_fever_lbl)
+	_fever_lbl.add_theme_font_size_override("font_size", 14)
+	_fever_lbl.add_theme_color_override("font_color", Color("#f8fafc"))
+	_fever_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.10, 0.96))
+	_fever_lbl.add_theme_constant_override("outline_size", 3)
+	mana_stack.add_child(_fever_lbl)
 
 
 func _build_wizard_overlays() -> void:
@@ -876,14 +994,18 @@ func _build_wizard_overlays() -> void:
 	_success_pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_success_pct_lbl.add_theme_font_size_override("font_size", 28)
 	_success_pct_lbl.add_theme_color_override("font_color", Color("#fcd34d"))
+	_success_pct_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.95))
+	_success_pct_lbl.add_theme_constant_override("outline_size", 4)
 	_success_pct_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bv.add_child(_success_pct_lbl)
 
 	_success_sub_lbl = Label.new()
 	_success_sub_lbl.text = "성공"
 	_success_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_success_sub_lbl.add_theme_font_size_override("font_size", 16)
+	_success_sub_lbl.add_theme_font_size_override("font_size", 15)
 	_success_sub_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
+	_success_sub_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.95))
+	_success_sub_lbl.add_theme_constant_override("outline_size", 3)
 	_success_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bv.add_child(_success_sub_lbl)
 
@@ -894,6 +1016,7 @@ func _build_wizard_overlays() -> void:
 	_familiar_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_familiar_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_familiar_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_familiar_rect.z_index = 4
 	var dtex: Texture2D = load("res://assets/textures/dragon_fire.png")
 	if dtex != null:
 		_familiar_rect.texture = dtex
@@ -1142,10 +1265,18 @@ func _build_bottom_controls() -> void:
 	)
 	_action_box.add_child(_btn_shake)
 
+	_drop_housing_rect = TextureRect.new()
+	_drop_housing_rect.name = "DropButtonHousing"
+	_drop_housing_rect.texture = _tex_drop_housing
+	_drop_housing_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_drop_housing_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_drop_housing_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_action_box.add_child(_drop_housing_rect)
+
 	_btn_drop = Button.new()
 	_btn_drop.name = "DropBrakeButton"
 	_btn_drop.text = "내리기"
-	_style_circle_arcade_btn(_btn_drop, Color("#991b1b"), Color("#d4a23c"), Color("#ffffff"), 28, 4, Color(0.95, 0.24, 0.14, 0.72))
+	_style_textured_circle_btn(_btn_drop, _tex_drop_ruby, Color("#ffffff"), 28, 0)
 	_btn_drop.pressed.connect(func():
 		if _claw_stage != null:
 			if IncrementalState.auto_claw_enabled:
@@ -1157,16 +1288,20 @@ func _build_bottom_controls() -> void:
 	_lbl_nudge_sub = Label.new()
 	_lbl_nudge_sub.text = "툭치기"
 	_lbl_nudge_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lbl_nudge_sub.add_theme_font_size_override("font_size", 16)
+	_lbl_nudge_sub.add_theme_font_size_override("font_size", 15)
 	_lbl_nudge_sub.add_theme_color_override("font_color", Color("#fef3c7"))
+	_lbl_nudge_sub.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
+	_lbl_nudge_sub.add_theme_constant_override("outline_size", 3)
 	_lbl_nudge_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_action_box.add_child(_lbl_nudge_sub)
 
 	_lbl_shake_sub = Label.new()
 	_lbl_shake_sub.text = "흔들기"
 	_lbl_shake_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lbl_shake_sub.add_theme_font_size_override("font_size", 16)
+	_lbl_shake_sub.add_theme_font_size_override("font_size", 15)
 	_lbl_shake_sub.add_theme_color_override("font_color", Color("#fef3c7"))
+	_lbl_shake_sub.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
+	_lbl_shake_sub.add_theme_constant_override("outline_size", 3)
 	_lbl_shake_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_action_box.add_child(_lbl_shake_sub)
 
@@ -1225,20 +1360,19 @@ func _update_drop_button_state() -> void:
 	if full_key == _drop_btn_mode:
 		return
 	_drop_btn_mode = full_key
-	var drop_glow := Color(0.95, 0.24, 0.14, 0.72)
 	match next_mode:
 		"perfect":
 			_btn_drop.text = "완벽!"
-			_style_circle_arcade_btn(_btn_drop, Color("#b45309"), Color("#fcd34d"), Color("#ffffff"), 28, 4, Color(0.98, 0.78, 0.20, 0.78))
+			_style_textured_circle_btn(_btn_drop, _tex_drop_gold, Color("#ffffff"), 26, 0)
 		"descend":
 			_btn_drop.text = "멈춤"
-			_style_circle_arcade_btn(_btn_drop, Color("#0c4a6e"), Color("#38bdf8"), Color("#ffffff"), 28, 4, Color(0.22, 0.74, 0.97, 0.72))
+			_style_textured_circle_btn(_btn_drop, _tex_drop_sapphire, Color("#ffffff"), 28, 0)
 		"busy":
 			_btn_drop.text = "인양 중"
-			_style_circle_arcade_btn(_btn_drop, Color("#1c1917"), Color("#78716c"), Color("#a8a29e"), 22, 3)
+			_style_textured_circle_btn(_btn_drop, _tex_drop_ruby, Color("#d6d3d1"), 20, 0, Color(0.55, 0.50, 0.50, 0.88))
 		_:
 			_btn_drop.text = "내리기"
-			_style_circle_arcade_btn(_btn_drop, Color("#991b1b"), Color("#d4a23c"), Color("#ffffff"), 28, 4, drop_glow)
+			_style_textured_circle_btn(_btn_drop, _tex_drop_ruby, Color("#ffffff"), 28, 0)
 
 
 func _sync_dpad_vector() -> void:
@@ -2015,14 +2149,22 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 
 	# --- Top Bar: Wizard Tower Study (Portrait 430x932 <=25% UI vs PC 1280x720) ---
 	if _top_bar != null:
-		var top_sb := _make_brass_panel(Color(0.06, 0.045, 0.034, 0.95), Color("#d4a23c"), 0)
-		top_sb.border_width_left = 0; top_sb.border_width_right = 0; top_sb.border_width_top = 0; top_sb.border_width_bottom = 2
-		top_sb.shadow_size = 0
-		top_sb.content_margin_left = 8 if is_portrait else 16
-		top_sb.content_margin_right = 8 if is_portrait else 16
-		top_sb.content_margin_top = 5 if is_portrait else 8
-		top_sb.content_margin_bottom = 5 if is_portrait else 8
-		_top_bar.add_theme_stylebox_override("panel", top_sb)
+		if is_portrait:
+			var top_empty := StyleBoxEmpty.new()
+			top_empty.content_margin_left = 6
+			top_empty.content_margin_right = 8
+			top_empty.content_margin_top = 6
+			top_empty.content_margin_bottom = 2
+			_top_bar.add_theme_stylebox_override("panel", top_empty)
+		else:
+			var top_sb := _make_brass_panel(Color(0.06, 0.045, 0.034, 0.92), Color("#d4a23c"), 0)
+			top_sb.border_width_left = 0; top_sb.border_width_right = 0; top_sb.border_width_top = 0; top_sb.border_width_bottom = 2
+			top_sb.shadow_size = 0
+			top_sb.content_margin_left = 14
+			top_sb.content_margin_right = 14
+			top_sb.content_margin_top = 6
+			top_sb.content_margin_bottom = 6
+			_top_bar.add_theme_stylebox_override("panel", top_sb)
 	if _top_outer != null:
 		_top_outer.add_theme_constant_override("separation", 4 if is_portrait else 0)
 	if _title_lbl != null:
@@ -2046,18 +2188,23 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	for tid in _tier_buttons.keys():
 		(_tier_buttons[tid] as Button).visible = false
 
-	# Strict 3-tier typography ratio: 28 / 22 / 16
+	# Strict 3-tier typography ratio: 28 / 22 / 16 (compact 18px on narrow 390px ribbon)
+	var stat_fs: int = 18 if (is_portrait and vp.x < 420.0) else 20
 	if _lbl_coins != null:
-		_lbl_coins.add_theme_font_size_override("font_size", 22)
+		_lbl_coins.add_theme_font_size_override("font_size", stat_fs)
 		_lbl_coins.add_theme_color_override("font_color", Color("#fcd34d"))
-		_lbl_energy.add_theme_font_size_override("font_size", 22)
+		_lbl_energy.add_theme_font_size_override("font_size", stat_fs)
 		_lbl_energy.add_theme_color_override("font_color", Color("#7dd3fc"))
-		_lbl_trophies.add_theme_font_size_override("font_size", 22)
+		_lbl_energy.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.92))
+		_lbl_energy.add_theme_constant_override("outline_size", 3)
+		_lbl_trophies.add_theme_font_size_override("font_size", stat_fs)
 		_lbl_trophies.add_theme_color_override("font_color", Color("#fef3c7"))
+		_lbl_trophies.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.92))
+		_lbl_trophies.add_theme_constant_override("outline_size", 3)
 	if _fever_lbl != null:
-		_fever_lbl.add_theme_font_size_override("font_size", 16)
+		_fever_lbl.add_theme_font_size_override("font_size", 14)
 
-	var stat_icon_sz := Vector2(24, 24) if is_portrait else Vector2(28, 28)
+	var stat_icon_sz := Vector2(20, 20) if (is_portrait and vp.x < 420.0) else (Vector2(24, 24) if is_portrait else Vector2(26, 26))
 	if _icon_coins_rect != null:
 		_icon_coins_rect.custom_minimum_size = stat_icon_sz
 	if _icon_energy_rect != null:
@@ -2066,12 +2213,15 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_icon_trophies_rect.custom_minimum_size = stat_icon_sz
 
 	if is_portrait:
-		# Portrait Row 1: 금화 / 에너지 / 도감 (left) + 3 icon-label buttons 도감·개조·설정 (right)
-		# Portrait Row 2: slim 마나 폭주 gauge
-		_top_row1.add_theme_constant_override("separation", 8)
-		_move_node_to_parent(_stat_coins_box, _top_row1)
-		_move_node_to_parent(_stat_energy_box, _top_row1)
-		_move_node_to_parent(_stat_trophies_box, _top_row1)
+		# Portrait Row 1: Beveled Resource Ribbon (left) + 3 circular icon-label buttons 도감·개조·설정 (right)
+		# Portrait Row 2: Centered framed 마나 폭주 bar
+		_top_row1.add_theme_constant_override("separation", 4)
+		if _resource_ribbon_panel != null and _resource_ribbon_hbox != null:
+			_move_node_to_parent(_resource_ribbon_panel, _top_row1)
+			_resource_ribbon_hbox.add_theme_constant_override("separation", 6 if vp.x < 420.0 else 10)
+			_move_node_to_parent(_stat_coins_box, _resource_ribbon_hbox)
+			_move_node_to_parent(_stat_energy_box, _resource_ribbon_hbox)
+			_move_node_to_parent(_stat_trophies_box, _resource_ribbon_hbox)
 		if _top_row1_spacer != null:
 			_top_row1_spacer.visible = true
 			_move_node_to_parent(_top_row1_spacer, _top_row1)
@@ -2112,14 +2262,17 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			_btn_prestige.visible = false
 		if _fever_row != null:
 			_move_node_to_parent(_fever_row, _top_outer)
-			_fever_bar.custom_minimum_size = Vector2(180, 10)
-			_fever_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if _mana_frame_panel != null:
+				_mana_frame_panel.custom_minimum_size = Vector2(minf(vp.x - 48.0, 310.0), 28.0)
 	else:
-		# PC 1280x720 Single Row: 금화 / 에너지 / 도감 | 개조 · 도감 · 확장 · 설정 (dark plate + icon) | 마나 폭주 게이지
-		_top_row1.add_theme_constant_override("separation", 14)
-		_move_node_to_parent(_stat_coins_box, _top_row1)
-		_move_node_to_parent(_stat_energy_box, _top_row1)
-		_move_node_to_parent(_stat_trophies_box, _top_row1)
+		# PC 1280x720 Single Row: Resource Ribbon | 개조 · 도감 · 확장 · 설정 | Framed 마나 폭주
+		_top_row1.add_theme_constant_override("separation", 12)
+		if _resource_ribbon_panel != null and _resource_ribbon_hbox != null:
+			_move_node_to_parent(_resource_ribbon_panel, _top_row1)
+			_resource_ribbon_hbox.add_theme_constant_override("separation", 12)
+			_move_node_to_parent(_stat_coins_box, _resource_ribbon_hbox)
+			_move_node_to_parent(_stat_energy_box, _resource_ribbon_hbox)
+			_move_node_to_parent(_stat_trophies_box, _resource_ribbon_hbox)
 		if _top_row1_spacer != null:
 			_top_row1_spacer.visible = true
 			_move_node_to_parent(_top_row1_spacer, _top_row1)
@@ -2151,8 +2304,8 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 		_set_btn_png_icon(_btn_cfg, _icon_settings, 22)
 		if _fever_row != null:
 			_move_node_to_parent(_fever_row, _top_row1)
-			_fever_bar.custom_minimum_size = Vector2(140, 10)
-			_fever_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+			if _mana_frame_panel != null:
+				_mana_frame_panel.custom_minimum_size = Vector2(214.0, 30.0)
 
 	# --- Wizard Overlays: Circular 43% 성공 Badge + Baby Fire Dragon Familiar (layer 10, above 2D frame) ---
 	if _success_badge_panel != null:
@@ -2166,14 +2319,18 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 	if _familiar_rect != null:
 		if is_portrait:
 			_familiar_rect.offset_left = 4.0
-			_familiar_rect.offset_right = 104.0
-			_familiar_rect.offset_top = -236.0
-			_familiar_rect.offset_bottom = -132.0
+			_familiar_rect.offset_right = 120.0
+			_familiar_base_top = -230.0
+			_familiar_base_bottom = -114.0
+			_familiar_rect.offset_top = _familiar_base_top
+			_familiar_rect.offset_bottom = _familiar_base_bottom
 		else:
 			_familiar_rect.offset_left = 246.0
-			_familiar_rect.offset_right = 374.0
-			_familiar_rect.offset_top = -346.0
-			_familiar_rect.offset_bottom = -218.0
+			_familiar_rect.offset_right = 378.0
+			_familiar_base_top = -344.0
+			_familiar_base_bottom = -212.0
+			_familiar_rect.offset_top = _familiar_base_top
+			_familiar_rect.offset_bottom = _familiar_base_bottom
 
 	if _btn_upg_close != null:
 		_btn_upg_close.text = "닫기" if compact_ctrl else "닫기 [ESC]"
@@ -2290,26 +2447,29 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			_action_box.offset_right = -8.0
 			_action_box.offset_top = -130.0
 			_action_box.offset_bottom = -4.0
+			if _drop_housing_rect != null:
+				_drop_housing_rect.position = Vector2(-14, -18)
+				_drop_housing_rect.size = Vector2(150, 150)
 			if _btn_drop != null:
-				_btn_drop.position = Vector2(8, 4)
-				_btn_drop.size = Vector2(114, 114)
+				_btn_drop.position = Vector2(5, 1)
+				_btn_drop.size = Vector2(112, 112)
 			if _btn_nudge != null:
-				_btn_nudge.position = Vector2(138, 16)
-				_btn_nudge.size = Vector2(64, 64)
+				_btn_nudge.position = Vector2(142, 14)
+				_btn_nudge.size = Vector2(66, 66)
 				_btn_nudge.text = ""
-				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
-				_set_btn_png_icon(_btn_nudge, _icon_tap, 38, 11)
+				_style_textured_circle_btn(_btn_nudge, _tex_gold_medal, Color("#fef3c7"), 16, 12)
+				_set_btn_png_icon(_btn_nudge, _icon_tap, 36, 13)
 			if _lbl_nudge_sub != null:
-				_lbl_nudge_sub.position = Vector2(130, 86)
+				_lbl_nudge_sub.position = Vector2(135, 84)
 				_lbl_nudge_sub.size = Vector2(80, 24)
 			if _btn_shake != null:
-				_btn_shake.position = Vector2(216, 16)
-				_btn_shake.size = Vector2(64, 64)
+				_btn_shake.position = Vector2(216, 14)
+				_btn_shake.size = Vector2(66, 66)
 				_btn_shake.text = ""
-				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
-				_set_btn_png_icon(_btn_shake, _icon_shake, 38, 11)
+				_style_textured_circle_btn(_btn_shake, _tex_gold_medal, Color("#fef3c7"), 16, 12)
+				_set_btn_png_icon(_btn_shake, _icon_shake, 36, 13)
 			if _lbl_shake_sub != null:
-				_lbl_shake_sub.position = Vector2(208, 86)
+				_lbl_shake_sub.position = Vector2(209, 84)
 				_lbl_shake_sub.size = Vector2(80, 24)
 	else:
 		# PC 1280x720: Left Gold D-Pad in plate, Right Crimson 내리기 + Gold 툭치기/흔들기 in plate
@@ -2323,26 +2483,29 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 			_action_box.offset_right = -24.0
 			_action_box.offset_top = -182.0
 			_action_box.offset_bottom = -20.0
+			if _drop_housing_rect != null:
+				_drop_housing_rect.position = Vector2(-4, 0)
+				_drop_housing_rect.size = Vector2(154, 154)
 			if _btn_drop != null:
-				_btn_drop.position = Vector2(12, 16)
-				_btn_drop.size = Vector2(126, 126)
+				_btn_drop.position = Vector2(13, 17)
+				_btn_drop.size = Vector2(120, 120)
 			if _btn_nudge != null:
-				_btn_nudge.position = Vector2(166, 26)
-				_btn_nudge.size = Vector2(76, 76)
+				_btn_nudge.position = Vector2(168, 24)
+				_btn_nudge.size = Vector2(78, 78)
 				_btn_nudge.text = ""
-				_style_circle_arcade_btn(_btn_nudge, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
-				_set_btn_png_icon(_btn_nudge, _icon_tap, 44, 13)
+				_style_textured_circle_btn(_btn_nudge, _tex_gold_medal, Color("#fef3c7"), 16, 14)
+				_set_btn_png_icon(_btn_nudge, _icon_tap, 42, 15)
 			if _lbl_nudge_sub != null:
-				_lbl_nudge_sub.position = Vector2(160, 112)
+				_lbl_nudge_sub.position = Vector2(163, 108)
 				_lbl_nudge_sub.size = Vector2(88, 26)
 			if _btn_shake != null:
-				_btn_shake.position = Vector2(266, 26)
-				_btn_shake.size = Vector2(76, 76)
+				_btn_shake.position = Vector2(264, 24)
+				_btn_shake.size = Vector2(78, 78)
 				_btn_shake.text = ""
-				_style_circle_arcade_btn(_btn_shake, Color("#8a6424"), Color("#fcd34d"), Color("#fef3c7"), 16, 3)
-				_set_btn_png_icon(_btn_shake, _icon_shake, 44, 13)
+				_style_textured_circle_btn(_btn_shake, _tex_gold_medal, Color("#fef3c7"), 16, 14)
+				_set_btn_png_icon(_btn_shake, _icon_shake, 42, 15)
 			if _lbl_shake_sub != null:
-				_lbl_shake_sub.position = Vector2(260, 112)
+				_lbl_shake_sub.position = Vector2(259, 108)
 				_lbl_shake_sub.size = Vector2(88, 26)
 	if _btn_drop != null:
 		_drop_btn_mode = ""

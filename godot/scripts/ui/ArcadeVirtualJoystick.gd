@@ -13,11 +13,13 @@ var _touch_index: int = -1
 var _mouse_dragging: bool = false
 var _move_vec := Vector2.ZERO
 var _knob_norm := Vector2.ZERO
+var _dpad_tex: Texture2D
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(96, 96)
+	_dpad_tex = load("res://assets/ui/fantasy/panels/dpad_brass_medallion.png") as Texture2D
 
 
 func get_move_vector() -> Vector2:
@@ -94,6 +96,20 @@ func _draw() -> void:
 	var center: Vector2 = size * 0.5
 	var r: float = minf(size.x, size.y) * 0.47
 	if r < 10.0:
+		return
+	if _dpad_tex != null:
+		var side: float = minf(size.x, size.y)
+		var rect := Rect2(center - Vector2(side * 0.5, side * 0.5), Vector2(side, side))
+		draw_circle(center + Vector2(0.0, 3.0), side * 0.48, Color(0.01, 0.005, 0.002, 0.65))
+		draw_texture_rect(_dpad_tex, rect, false)
+		var dirs_tex: Array[Vector2] = [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
+		for d in dirs_tex:
+			if _move_vec.dot(d) > 0.28:
+				var glow_p: Vector2 = center + d * (side * 0.31)
+				draw_circle(glow_p, side * 0.14, Color(0.22, 0.74, 0.97, 0.32))
+				draw_circle(glow_p, side * 0.075, Color(0.98, 0.88, 0.52, 0.42))
+		if is_engaged():
+			draw_circle(center + _knob_norm * (side * 0.08), side * 0.11, Color(1.0, 0.96, 0.82, 0.28))
 		return
 
 	# 1. Outer recessed dark circular well + thick antique-gold bezel

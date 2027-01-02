@@ -27,35 +27,42 @@ static func build_prize_mesh(prize_id: String, variant: String = "normal") -> No
 				var pos := Vector3(cos(ang) * 0.38, sin(ang) * 0.38, 0.0)
 				_add_box(root, Vector3(0.11, 0.11, 0.14), pos, Vector3(0, 0, rad_to_deg(ang)), brass_mat)
 		"vintage_dice":
-			_add_box(root, Vector3(0.50, 0.50, 0.50), Vector3.ZERO, Vector3(12, 24, 8), cream_mat)
-			for pip in [Vector3(-0.12, 0.12, 0.255), Vector3(0.12, -0.12, 0.255), Vector3(0.0, 0.0, 0.255), Vector3(-0.12, -0.12, 0.255), Vector3(0.12, 0.12, 0.255)]:
-				_add_sphere(root, 0.045, pip, dark_mat)
+			# Ancient Bronze Rune Cube
+			var rune_stone := _make_mat(Color("#4a3a2a"), 0.42, 0.55, variant)
+			var rune_gold := _make_emissive_mat(Color("#fcd34d"), variant)
+			_add_box(root, Vector3(0.48, 0.48, 0.48), Vector3.ZERO, Vector3(10, 22, 6), rune_stone)
+			_add_box(root, Vector3(0.50, 0.05, 0.50), Vector3.ZERO, Vector3(10, 22, 6), brass_mat)
+			_add_box(root, Vector3(0.05, 0.50, 0.50), Vector3.ZERO, Vector3(10, 22, 6), brass_mat)
+			for pip in [Vector3(0.0, 0.0, 0.248), Vector3(-0.12, 0.12, 0.248), Vector3(0.12, -0.12, 0.248), Vector3(0.248, 0.0, 0.0)]:
+				_add_sphere(root, 0.042, pip, rune_gold)
 		"velvet_duck":
-			_add_sphere(root, 0.26, Vector3(0.0, -0.08, -0.04), main_mat)
-			_add_sphere(root, 0.18, Vector3(0.0, 0.18, 0.12), main_mat)
-			_add_box(root, Vector3(0.12, 0.06, 0.15), Vector3(0.0, 0.16, 0.30), Vector3.ZERO, _make_mat(Color("#f97316"), 0.35, 0.12, variant))
-			_add_sphere(root, 0.032, Vector3(-0.08, 0.23, 0.25), dark_mat)
-			_add_sphere(root, 0.032, Vector3(0.08, 0.23, 0.25), dark_mat)
+			# Emerald Arcane Mana Potion Flask
+			var em_liq := _make_emissive_mat(Color("#10b981"), variant)
+			var cork_m := _make_mat(Color("#785233"), 0.72, 0.05, variant)
+			_add_sphere(root, 0.27, Vector3(0.0, -0.08, 0.0), em_liq)
+			_add_torus(root, 0.22, 0.26, Vector3(0.0, -0.08, 0.0), Vector3.ZERO, brass_mat)
+			_add_cyl(root, 0.09, 0.12, 0.22, 12, Vector3(0.0, 0.22, 0.0), Vector3.ZERO, brass_mat)
+			_add_cyl(root, 0.075, 0.065, 0.11, 10, Vector3(0.0, 0.35, 0.0), Vector3.ZERO, cork_m)
 		"pocket_compass":
-			_add_cyl(root, 0.34, 0.34, 0.12, 20, Vector3.ZERO, Vector3(90, 0, 0), brass_mat)
-			_add_cyl(root, 0.27, 0.27, 0.135, 20, Vector3.ZERO, Vector3(90, 0, 0), cream_mat)
-			_add_box(root, Vector3(0.05, 0.36, 0.16), Vector3.ZERO, Vector3(0, 0, -28), _make_mat(Color("#ef4444"), 0.30, 0.25, variant))
+			# Antique Brass Arcane Pocket Compass
+			_add_cyl(root, 0.35, 0.35, 0.12, 20, Vector3.ZERO, Vector3(90, 0, 0), brass_mat)
+			_add_cyl(root, 0.27, 0.27, 0.135, 20, Vector3.ZERO, Vector3(90, 0, 0), _make_mat(Color("#1b2234"), 0.28, 0.35, variant))
+			_add_box(root, Vector3(0.045, 0.34, 0.16), Vector3.ZERO, Vector3(0, 0, -28), _make_emissive_mat(Color("#38bdf8"), variant))
 			_add_torus(root, 0.07, 0.10, Vector3(0.0, 0.39, 0.0), Vector3(90, 0, 0), brass_mat)
 		"clockwork_cat":
-			_add_sphere(root, 0.24, Vector3(0.0, -0.10, 0.0), main_mat)
-			_add_sphere(root, 0.19, Vector3(0.0, 0.18, 0.04), main_mat)
-			_add_prism_ear(root, Vector3(-0.11, 0.36, 0.04), main_mat)
-			_add_prism_ear(root, Vector3(0.11, 0.36, 0.04), main_mat)
-			_add_cyl(root, 0.06, 0.06, 0.22, 10, Vector3(0.18, 0.08, 0.12), Vector3(-25, 0, -22), brass_mat)
-			_add_sphere(root, 0.03, Vector3(-0.07, 0.21, 0.21), dark_mat)
-			_add_sphere(root, 0.03, Vector3(0.07, 0.21, 0.21), dark_mat)
+			# Sapphire-Violet Nebula Crystal Orb
+			var neb_core := _make_emissive_mat(Color("#8b5cf6"), variant)
+			var neb_rim := _make_emissive_mat(Color("#38bdf8"), variant)
+			_add_sphere(root, 0.28, Vector3(0.0, 0.04, 0.0), neb_core)
+			_add_torus(root, 0.28, 0.31, Vector3(0.0, 0.04, 0.0), Vector3(62, 25, 0), neb_rim)
+			_add_cyl(root, 0.18, 0.24, 0.11, 14, Vector3(0.0, -0.24, 0.0), Vector3.ZERO, brass_mat)
 		"iron_bear":
-			_add_sphere(root, 0.25, Vector3(0.0, -0.10, 0.0), main_mat)
-			_add_sphere(root, 0.19, Vector3(0.0, 0.19, 0.02), main_mat)
-			_add_sphere(root, 0.075, Vector3(-0.14, 0.34, 0.02), main_mat)
-			_add_sphere(root, 0.075, Vector3(0.14, 0.34, 0.02), main_mat)
-			_add_box(root, Vector3(0.08, 0.22, 0.08), Vector3(0.0, -0.05, -0.27), Vector3.ZERO, brass_mat)
-			_add_torus(root, 0.06, 0.09, Vector3(0.0, -0.05, -0.34), Vector3(0, 90, 0), brass_mat)
+			# Sapphire Obsidian Arcane Relic Cube
+			var obs_m := _make_mat(Color("#1e2436"), 0.32, 0.68, variant)
+			var sap_m := _make_emissive_mat(Color("#38bdf8"), variant)
+			_add_box(root, Vector3(0.46, 0.46, 0.46), Vector3.ZERO, Vector3(8, -18, 6), obs_m)
+			_add_sphere(root, 0.15, Vector3(0.0, 0.0, 0.18), sap_m)
+			_add_torus(root, 0.16, 0.20, Vector3(0.0, 0.0, 0.22), Vector3(90, 0, 0), brass_mat)
 		"brass_watch":
 			_add_cyl(root, 0.36, 0.36, 0.13, 22, Vector3.ZERO, Vector3(90, 0, 0), brass_mat)
 			_add_cyl(root, 0.29, 0.29, 0.145, 22, Vector3.ZERO, Vector3(90, 0, 0), cream_mat)
