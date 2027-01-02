@@ -1983,8 +1983,8 @@ func _apply_responsive_layout(override_vp: Vector2 = Vector2.ZERO) -> void:
 
 	# --- Wizard Overlays: Circular 43% 성공 Badge + Baby Fire Dragon Familiar (layer 10, above 2D frame) ---
 	if _success_badge_panel != null:
-		var b_sz: float = 88.0 if is_portrait else 98.0
-		var b_top: float = 316.0 if is_portrait else 252.0
+		var b_sz: float = 88.0 if is_portrait else 94.0
+		var b_top: float = 316.0 if is_portrait else 260.0
 		var b_cx_off: float = 0.0 if is_portrait else 5.0
 		_success_badge_panel.offset_left = b_cx_off - b_sz * 0.5
 		_success_badge_panel.offset_right = b_cx_off + b_sz * 0.5

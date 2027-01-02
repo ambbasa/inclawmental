@@ -218,14 +218,15 @@ func build_gantry_and_console() -> void:
 		[Vector3(+(2.45 * 0.5 - 0.08), 2.68 + 0.10, 0.0), Vector3(0.030, 0.030, 2.20 - 0.12)],
 	], rail_mat)
 
-	# Antique-brass gantry rail end brackets (4x) + thin marble plinth base shadow trim (1 draw!)
+	# Dark wood gantry rail end brackets (4x) + plinth base shadow trim (blends into 2D frame edges)
+	var dark_wood_trim := _make_mat(Color("#24180f"), 0.68, 0.12)
 	_add_batched_boxes(_stage, "AntiqueBrassTrimMM", [
 		[Vector3(-(2.45 * 0.5 - 0.07), 2.68 + 0.10, -1.03), Vector3(0.082, 0.076, 0.072)],
 		[Vector3(+(2.45 * 0.5 - 0.07), 2.68 + 0.10, -1.03), Vector3(0.082, 0.076, 0.072)],
 		[Vector3(-(2.45 * 0.5 - 0.07), 2.68 + 0.10, +1.03), Vector3(0.082, 0.076, 0.072)],
 		[Vector3(+(2.45 * 0.5 - 0.07), 2.68 + 0.10, +1.03), Vector3(0.082, 0.076, 0.072)],
 		[Vector3(0.39, 0.008, 1.096), Vector3(1.68, 0.014, 0.022)],
-	], gold_mat)
+	], dark_wood_trim)
 
 	# Dual parallel bright-chrome horizontal gantry bridge rails (1 draw, Concept Art Zone 3!)
 	_gantry_bar = MeshInstance3D.new()
@@ -814,12 +815,11 @@ func _apply_inclawmental_marquee(node: Node) -> void:
 				g_mat.emission_texture = g_tex
 				g_mat.emission_energy_multiplier = 0.40
 				mi.material_override = g_mat
-			mi.visible = true
-		elif mi.name == "CeilingWalnutCoffered" or mi.name == "CabinetWarmGlow":
-			# Keep interior ceiling & twin recessed lamps visible inside the 2D frame window
+			# Slightly oversize visual backpanel so galaxy fills the 2D frame window edge-to-edge on all aspect ratios
+			mi.scale = Vector3(1.18, 1.18, 1.0)
 			mi.visible = true
 		else:
-			# Hide exterior cabinet pillars, marquee, console faceplate, and lower body (replaced by 2D illustrated frame)
+			# Hide all exterior & ceiling cabinet meshes (pillars, roof, ceiling lamps, marquee, console, lower body)
 			mi.visible = false
 	for c in node.get_children():
 		_apply_inclawmental_marquee(c)

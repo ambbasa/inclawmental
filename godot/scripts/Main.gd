@@ -9,11 +9,13 @@ var vp_view: WorldView
 var _backdrop_rect: TextureRect
 var _bg_portrait_tex: Texture2D
 var _bg_landscape_tex: Texture2D
+var _window_clip: Control
 var _frame_layer: CanvasLayer
 var _frame_rect: TextureRect
 var _frame_portrait_tex: Texture2D
 var _frame_pc_tex: Texture2D
 var _frame_layout: Dictionary = {}
+var _window_screen_rect: Rect2 = Rect2()
 var world_env: WorldEnvironment
 var key_light: DirectionalLight3D
 var fill_light: DirectionalLight3D
@@ -103,18 +105,34 @@ func _update_responsive_camera() -> void:
 		_base_fov = 46.0 if is_portrait else 48.0
 		_base_cam_pos = Vector3(3.15, 1.32, 0.08) if is_portrait else Vector3(3.45, 1.24, 0.08)
 		_cam_target = Vector3(0.0, 0.90, 0.08) if is_portrait else Vector3(0.0, 0.82, 0.08)
-	elif is_portrait:
-		# Portrait 2D illustrated frame window (x266 y523 w583 h753 on 1080x1920)
-		camera.keep_aspect = Camera3D.KEEP_WIDTH
-		_base_fov = 44.0
-		_base_cam_pos = Vector3(0.0, 1.36, 4.22)
-		_cam_target = Vector3(0.0, 1.22, 0.0)
 	else:
-		# PC 2D illustrated frame window (x773 y337 w389 h399 on 1920x1080)
+		# Mathematically align 3D interior to the exact 2D frame transparent window across all aspect ratios
+		var vp: Vector2 = get_viewport().get_visible_rect().size
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
 		_base_fov = 46.0
-		_base_cam_pos = Vector3(0.0, 1.46, 7.75)
-		_cam_target = Vector3(0.0, 1.38, 0.0)
+		var tan_half: float = tan(deg_to_rad(_base_fov * 0.5))
+		var wr: Rect2 = _window_screen_rect
+		if vp.y > 0.0 and wr.size.x > 10.0 and wr.size.y > 10.0:
+			var target_w: float = 2.18 if is_portrait else 2.38
+			var target_h: float = 2.66 if is_portrait else 2.52
+			var h_vp_h: float = target_h / (wr.size.y / vp.y)
+			var h_vp_w: float = target_w / (wr.size.x / vp.y)
+			var h_vp: float = minf(h_vp_h, h_vp_w)
+			var cam_z: float = clampf(h_vp / (2.0 * tan_half), 3.8, 12.0)
+			var win_center: Vector2 = wr.position + wr.size * 0.5
+			var dx_frac: float = (win_center.x - vp.x * 0.5) / vp.y
+			var dy_frac: float = (win_center.y - vp.y * 0.5) / vp.y
+			var interior_y: float = 1.34 if is_portrait else 1.36
+			var look_x: float = -dx_frac * h_vp
+			var look_y: float = interior_y + dy_frac * h_vp
+			_base_cam_pos = Vector3(look_x, look_y + 0.08, cam_z)
+			_cam_target = Vector3(look_x, look_y, 0.0)
+		elif is_portrait:
+			_base_cam_pos = Vector3(0.0, 1.36, 7.60)
+			_cam_target = Vector3(0.0, 1.24, 0.0)
+		else:
+			_base_cam_pos = Vector3(0.0, 1.46, 8.40)
+			_cam_target = Vector3(0.0, 1.36, 0.0)
 	camera.fov = _base_fov
 	camera.position = _base_cam_pos
 	camera.look_at(_cam_target, Vector3.UP)
@@ -286,14 +304,20 @@ func _build_viewport_and_world() -> void:
 	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	world_layer.add_child(sub_vp)
 
+	_window_clip = Control.new()
+	_window_clip.name = "WindowClipMask"
+	_window_clip.clip_contents = true
+	_window_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_window_clip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	world_layer.add_child(_window_clip)
+
 	vp_view = WorldView.new()
 	vp_view.name = "WorldTextureRect"
-	vp_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vp_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	vp_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	vp_view.texture = sub_vp.get_texture()
 	vp_view.world = sub_vp
-	world_layer.add_child(vp_view)
+	_window_clip.add_child(vp_view)
 
 	# Exact Clawmancer Warm D1 Guild Environment (ProceduralSky IBL + ACES + Color Grading)
 	world_env = WorldEnvironment.new()
@@ -423,15 +447,50 @@ func _update_frame_overlay(is_portrait: bool) -> void:
 	var win_cx: float = wx + ww * 0.5
 	var win_cy: float = wy + wh * 0.5
 
-	# Cover-scale the illustrated frame anchored around the transparent window center
-	var scale_f: float = maxf(vp.x / img_sz.x, vp.y / img_sz.y)
-	var scaled_sz: Vector2 = img_sz * scale_f
-	var desired_x: float = vp.x * 0.5 - win_cx * scale_f
-	var desired_y: float = vp.y * (win_cy / img_sz.y) - win_cy * scale_f
-	var pos_x: float = clampf(desired_x, vp.x - scaled_sz.x, 0.0)
-	var pos_y: float = clampf(desired_y, vp.y - scaled_sz.y, 0.0)
+	var scale_f: float
+	var scaled_sz: Vector2
+	var pos_x: float
+	var pos_y: float
+	if is_portrait:
+		# Cover-scale the portrait frame anchored around the transparent window center
+		scale_f = maxf(vp.x / img_sz.x, vp.y / img_sz.y)
+		scaled_sz = img_sz * scale_f
+		var desired_x: float = vp.x * 0.5 - win_cx * scale_f
+		var desired_y: float = vp.y * (win_cy / img_sz.y) - win_cy * scale_f
+		pos_x = clampf(desired_x, vp.x - scaled_sz.x, 0.0)
+		pos_y = clampf(desired_y, vp.y - scaled_sz.y, 0.0)
+	else:
+		# PC (1280x720, 1920x1080): fit entire cabinet (alpha y=51..1080) cleanly below top HUD bar with zero pedestal cutoff
+		var art_top: float = 51.0
+		var art_h: float = img_sz.y - art_top
+		var top_pad: float = vp.y * 0.0805
+		var bot_pad: float = vp.y * 0.011
+		var avail_h: float = maxf(100.0, vp.y - top_pad - bot_pad)
+		scale_f = minf(avail_h / art_h, vp.x / img_sz.x)
+		scaled_sz = img_sz * scale_f
+		pos_x = (vp.x - scaled_sz.x) * 0.5
+		pos_y = top_pad - art_top * scale_f
+
 	_frame_rect.position = Vector2(pos_x, pos_y)
 	_frame_rect.size = scaled_sz
+
+	# Compute exact screen-space transparent window rect and clip 3D viewport strictly inside it
+	_window_screen_rect = Rect2(
+		Vector2(pos_x + wx * scale_f, pos_y + wy * scale_f),
+		Vector2(ww * scale_f, wh * scale_f)
+	)
+	if _window_clip != null and vp_view != null:
+		if _side_view:
+			_window_clip.position = Vector2.ZERO
+			_window_clip.size = vp
+			vp_view.position = Vector2.ZERO
+			vp_view.size = vp
+		else:
+			var clip_r: Rect2 = _window_screen_rect.grow(6.0).intersection(Rect2(Vector2.ZERO, vp))
+			_window_clip.position = clip_r.position
+			_window_clip.size = clip_r.size
+			vp_view.position = -clip_r.position
+			vp_view.size = vp
 
 
 func _build_ui() -> void:
